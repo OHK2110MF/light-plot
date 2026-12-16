@@ -14,6 +14,10 @@ create table if not exists public.plots (
 
 alter table public.plots enable row level security;
 
+-- Let signed-in people use the table (the rules below still limit each person to their own plots).
+-- Visitors who are not signed in get no access.
+grant select, insert, update, delete on public.plots to authenticated;
+
 do $$
 begin
   if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'plots' and policyname = 'read own plots') then
