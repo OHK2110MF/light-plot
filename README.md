@@ -1,73 +1,73 @@
 # Light plot
 
-A simple theatre lighting plot editor that runs in any browser. It saves to the computer as you work. When someone signs in, it also saves to their account, so their latest plot opens on any computer they use.
+A simple tool for drawing theatre lighting plots in your browser. Hang lights on pipes, set their channel, color and focus, and print or export the plot. Your work saves itself as you go.
 
-The site has four files:
+**Open it here: <https://ohk2110mf.github.io/light-plot/>**
 
-| File | What it is |
-| --- | --- |
-| `index.html` | The whole app |
-| `config.js` | Your Supabase settings (you fill this in) |
-| `supabase.sql` | Database setup you run once in Supabase |
-| `README.md` | This guide |
-
-Setup takes about 15 minutes. You need a free GitHub account and a free Supabase account.
+There's nothing to install. It works in Chrome, Safari, Edge and Firefox. It also opens on phones and tablets, but it's easiest on a computer with a mouse or trackpad.
 
 ---
 
-## 1. Create the Supabase project (sign-in and saving)
+## Getting started
 
-1. Go to <https://supabase.com>, sign up, and click **New project**. Pick any name and region, and save the database password somewhere safe. (The site never uses that password.)
-2. When the project is ready, open **SQL Editor** › **New query**. Paste in everything from `supabase.sql`, then click **Run**. You should see "Success. No rows returned."
-3. Open **Project Settings** › **Data API** and copy the **Project URL**. Then open **Project Settings** › **API Keys** and copy the **anon public** key.
-4. Paste both into `config.js`:
+When you first open the site, you'll see a sample plot to explore. To start your own, click **Plots** › **New blank plot**.
 
-   ```js
-   supabaseUrl: 'https://abcdefgh.supabase.co',
-   supabaseAnonKey: 'eyJhbGciOi...',
-   ```
+**Hang a light.** Click a light type in the list on the left, then click a pipe. Keep clicking to hang more. Press **Esc** when you're done.
 
-   The anon key is designed to be public. The rules from `supabase.sql` keep each person's plots private.
+**Change a light.** Click it, then use the panel on the right to set its type, channel, color, focus area and purpose. To change several at once, shift-click them, or hold Shift and drag a box around them.
 
-## 2. Put the site on GitHub Pages
+**Move things.** Drag a light along its pipe or onto another pipe. You can also nudge it with the arrow keys. Hold **Option** (Alt on Windows) while dragging to move freely without snapping.
 
-1. On <https://github.com>, click **New repository**. Name it something like `light-plot`, make it **Public**, and click **Create repository**.
-2. Click **uploading an existing file**, drag in all four files, and click **Commit changes**.
-3. Open the repository's **Settings** › **Pages**. Under **Build and deployment**, set **Source** to **Deploy from a branch**, the branch to **main**, and the folder to **/ (root)**. Click **Save**.
-4. After a minute or two, the page shows your address, for example `https://yourname.github.io/light-plot/`.
+**Pipes and positions.** Click **Pipe / position** to add one. To select a pipe, click its name or a bare stretch of pipe. You can then rename it, set its distance from the plaster line and its length, or rotate it. Rotate a pipe 90° for a boom or ladder. Its lights turn with it.
 
-## 3. Tell Supabase your site's address
+**Custom lights.** If a light you own isn't in the list, click **+ Custom light…**. Give it a name, choose how it's drawn and its beam angle, and optionally a short tag such as "LED".
 
-Sign-in links only work if Supabase knows where to send people back to.
+**Set pieces and other items.** Use **Shape / set piece** for platforms, walls, columns, speakers, a tech table or anything else. Use **Focus area** to mark areas on stage.
 
-1. In Supabase, open **Authentication** › **URL Configuration**.
-2. Set **Site URL** to your Pages address, for example `https://yourname.github.io/light-plot/`.
-3. Under **Redirect URLs**, click **Add URL** and add the same address followed by `**`, for example `https://yourname.github.io/light-plot/**`.
+**Channel hookup.** The **Channel hookup** tab lists every light in a table you can edit and sort. Click **Show** on any row to find that light on the plot.
 
-Now open the site, click **Sign in**, enter an email address, and click the link that arrives.
+**Show & stage.** Fill in the show name, venue, lighting designer and master electrician. These appear in the plot's title block. This tab also sets up the stage (proscenium, thrust or black box) and the house: seating rows, aisles, curved rows, orchestra pit, balcony and control booth.
+
+## Saving your work
+
+You never need to press Save.
+
+- **On this computer:** every change saves in your browser straight away, so reloading or closing the tab doesn't lose anything.
+- **In your account:** click **Sign in** and enter your email. You'll get a sign-in link: open it in the same browser. Once you're signed in, your plots also save to your account, and your latest plot opens on any computer you sign in on.
+- **Earlier versions:** click the **Saved** label at the top to see snapshots taken every few minutes while you work, and restore one if you need to.
+
+**On a shared computer** (a lab or classroom), click your name at the top when you're finished. Then choose **Sign out and remove plots from this computer**. Your plots stay safe in your account.
+
+**Working offline:** if you lose internet, keep working. Everything saves on the computer and uploads to your account when you reconnect.
+
+## Sharing, printing and backups
+
+Click **Export** to:
+
+- download the plot as a **PNG** image or an **SVG** drawing;
+- download the **channel hookup** as a CSV, which opens in Excel, Numbers, Google Sheets or Lightwright;
+- download a **plot file** (`.lightplot.json`). This is a complete backup you can keep, email, or open later from **Plots** › **Open a file…**;
+- **print** the plot, or choose **Save as PDF** in the print dialog.
+
+## Keyboard shortcuts
+
+| Action | Mac | Windows |
+| --- | --- | --- |
+| Undo / redo | ⌘Z / ⇧⌘Z | Ctrl+Z / Ctrl+Y |
+| Duplicate | ⌘D | Ctrl+D |
+| Delete | Delete | Delete |
+| Select all lights | ⌘A | Ctrl+A |
+| Rotate a light | R | R |
+| Rotate a pipe 15° | R (with the pipe selected) | R |
+| Nudge | Arrow keys (Shift for bigger steps) | Arrow keys |
+| Fit the plot on screen | F | F |
+| Zoom | Pinch, ⌘ + scroll, or + and − | Ctrl + scroll, or + and − |
+| Stop hanging lights | Esc | Esc |
+
+## Privacy
+
+Other people using the site can't see your plots. When you sign in, the site's account service ([Supabase](https://supabase.com)) keeps your email address and the plots you save. The person who runs the site can see that database, as with any website. Plots saved in your browser stay on that computer until you remove them.
 
 ---
 
-## Good to know
-
-**Sign-in emails are limited.** Supabase's built-in email service only sends a few sign-in emails per hour for the whole project. That's fine for one or two people. For a class, do one of these:
-
-- **Use Google sign-in.** This works well if your school uses Google accounts. In Supabase, open **Authentication** › **Sign In / Providers** › **Google** and follow its steps to create a Google client ID. Then set `google: true` in `config.js`.
-- **Connect your own email service.** In Supabase, open **Authentication** › **Emails** › **SMTP Settings**. You can use your school's email server or a service such as Resend.
-
-**School-only accounts.** Set `allowedDomain: 'yourschool.org'` in `config.js`, then run the optional lines at the bottom of `supabase.sql` with your domain filled in. The `config.js` setting only checks addresses in the browser. The database rule is what actually enforces it.
-
-**Shared computers.** People should use **Sign out and remove plots from this computer** when they finish. Their plots stay safe in their account.
-
-**How saving works**
-
-- Every change saves to the browser straight away, so reloading never loses work.
-- A few seconds after each change, it also saves to the person's account.
-- Work done offline uploads when the computer reconnects.
-- If you sign in on a new computer, it opens your most recent plot.
-- If a plot was changed on another computer, it offers to load the newer copy.
-- Click the **Saved** pill at the top to see earlier versions of a plot from the last few hours.
-
-**Moving plots from the Claude version.** In the Claude version, use **Export** › **Plot file**. Then open this site, go to **Plots** › **Open a file…**, and pick the file you saved.
-
-**Updating the site.** Replace `index.html` in the repository. GitHub Pages republishes within a minute or two. Saved plots aren't affected.
+Running your own copy of this site? See [SETUP.md](SETUP.md).

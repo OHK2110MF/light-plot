@@ -897,7 +897,7 @@ function start(d){
  if(d?.view)view=d.view;
  afterLoad();if(d?.view)requestAnimationFrame(renderPlot);
  saveLocal();readyRes();
- if(fresh)toast(sb?'Starter plot loaded. Sign in to open your saved plots.':'Starter plot loaded. Your work saves on this computer as you go.',sb?'Sign in':null,acctDlg,9000);
+ if(fresh)toast(sb?'This is a sample plot. Sign in to open your saved plots.':'This is a sample plot. Your work saves on this computer as you go.',sb?'Sign in':null,acctDlg,9000);
  window.claude?.hot?.snapshot?.(()=>({plot,view}))}
 const hot=window.claude?.hot;
 hot?.ready?hot.ready(start):start(hot?.data??{});
