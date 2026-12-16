@@ -232,11 +232,14 @@ const TYPES=[
  {id:'cyc',name:'Altman cyc',kind:'cyc',F:-.5,B:.5},
  {id:'mover',name:'Moving light',kind:'mover',F:-.6,B:.6}];
 const TT=Object.fromEntries(TYPES.map(t=>[t.id,t]));
-const KINDS={ell:'Ellipsoidal / spot',fres:'Fresnel',par:'PAR can',led:'LED wash',cyc:'Cyc / strip light',flood:'Flood / scoop',mover:'Moving light',follow:'Followspot'};
+const KINDS={ell:'Ellipsoidal / spot',fres:'Fresnel',par:'PAR can',led:'LED wash',cyc:'Cyc / strip light',flood:'Flood / scoop',mover:'Moving light',follow:'Followspot',
+ mhwash:'Moving head wash',mhspot:'Moving head spot / profile',mhbeam:'Moving head beam',ledpar:'LED PAR',strip:'LED strip / batten',blinder:'Blinder',strobe:'Strobe',practical:'Practical / lamp',haze:'Hazer / fog machine'};
 const allTypes=()=>[...TYPES,...(plot?.customTypes||[])];
 const getT=id=>TT[id]||plot?.customTypes?.find(t=>t.id===id)||TT['s4-36'];
 const tName=id=>(plot.typeNames&&plot.typeNames[id])||getT(id).name;
-function typeGeom(kind,deg){if(kind==='ell'){const d=Math.max(5,Math.min(70,+deg||36));return{F:-r2(.6+(70-d)/65*.8),B:.8}}return({fres:{F:-.55,B:.55},par:{F:-.62,B:.62},led:{F:-.5,B:.5},cyc:{F:-.5,B:.5},flood:{F:-.65,B:.65},mover:{F:-.6,B:.6},follow:{F:-1.5,B:.7}})[kind]||{F:-.6,B:.6}}
+function typeGeom(kind,deg){if(kind==='ell'){const d=Math.max(5,Math.min(70,+deg||36));return{F:-r2(.6+(70-d)/65*.8),B:.8}}return({fres:{F:-.55,B:.55},par:{F:-.62,B:.62},led:{F:-.5,B:.5},cyc:{F:-.5,B:.5},flood:{F:-.65,B:.65},mover:{F:-.6,B:.6},follow:{F:-1.5,B:.7},
+ mhwash:{F:-.65,B:.8},mhspot:{F:-.65,B:.8},mhbeam:{F:-.6,B:.75},ledpar:{F:-.62,B:.62},strip:{F:-.3,B:.3},blinder:{F:-.5,B:.5},strobe:{F:-.45,B:.45},practical:{F:-.55,B:.55},haze:{F:-.5,B:.5}})[kind]||{F:-.6,B:.6}}
+const YOKE='<path d="M-.5 .38H.5V.8H-.5Z"/>',DOT='style="fill:currentColor;stroke:none"';
 function sym(id){const k=getT(id);
  switch(k.kind){
   case 'ell':return `<path d="M-.3 ${k.F}H.3L.38 0H-.38Z"/><path d="M-.45 0H.45V${k.B-.3}Q.45 ${k.B} 0 ${k.B}Q-.45 ${k.B} -.45 ${k.B-.3}Z"/>`;
@@ -247,6 +250,15 @@ function sym(id){const k=getT(id);
   case 'mover':return `<circle class="b" r=".6"/><circle class="b" r=".3"/>`;
   case 'flood':return `<circle class="b" r=".65"/><path d="M-.45 -.45L.45 .45M.45 -.45L-.45 .45"/>`;
   case 'follow':return `<path d="M-.32 ${k.F}H.32V${k.B}H-.32Z"/><path d="M-.5 -.2H.5V.4H-.5Z"/>`;
+  case 'mhwash':return `${YOKE}<circle class="b" r=".62"/>${[[0,0],...[0,1,2,3,4,5].map(i=>[.34*Math.cos(i*Math.PI/3),.34*Math.sin(i*Math.PI/3)])].map(([x,y])=>`<circle r=".1" cx="${r2(x)}" cy="${r2(y)}" ${DOT}/>`).join('')}`;
+  case 'mhspot':return `${YOKE}<circle class="b" r=".62"/><circle class="b" r=".32"/><path d="M0 -.32V.32M-.32 0H.32" style="fill:none"/>`;
+  case 'mhbeam':return `${YOKE}<circle class="b" r=".56"/><circle r=".2" ${DOT}/>`;
+  case 'ledpar':return `<rect x="-.42" y="-.62" width=".84" height="1.24" rx=".42"/>${[-.42,.42].map(y=>`<circle r=".09" cy="${y}" ${DOT}/>`).join('')}`;
+  case 'strip':return `<rect x="-1.2" y="-.3" width="2.4" height=".6" rx=".06"/><path d="M-.72 -.3V.3M-.24 -.3V.3M.24 -.3V.3M.72 -.3V.3"/>`;
+  case 'blinder':return `<rect x="-.95" y="-.5" width="1.9" height="1" rx=".1"/><circle class="b" cx="-.45" r=".3"/><circle class="b" cx=".45" r=".3"/>`;
+  case 'strobe':return `<rect x="-.65" y="-.45" width="1.3" height=".9" rx=".08"/><path d="M.12 -.34L-.18 .04H.1L-.12 .34" style="fill:none"/>`;
+  case 'practical':return `<circle class="b" r=".32"/><path d="M0 -.55V-.42M0 .42V.55M-.55 0H-.42M.42 0H.55M-.39 -.39L-.3 -.3M.3 .3L.39 .39M.39 -.39L.3 -.3M-.3 .3L-.39 .39" style="fill:none"/>`;
+  case 'haze':return `<rect x="-.7" y="-.5" width="1.4" height="1" rx=".12"/><path d="M-.45 -.1q.15 -.2 .3 0t.3 0t.3 0M-.45 .2q.15 -.2 .3 0t.3 0t.3 0" style="fill:none"/>`;
   default:return `<rect x="-.5" y="-.5" width="1" height="1"/>`;
  }}
 const ROMAN=['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII','XIV','XV','XVI'];
@@ -308,7 +320,7 @@ function fxMarkup(f,isSel){
  const k=getT(f.type),o=plot.opts,a=(f.rot||0)*Math.PI/180,dx=Math.sin(a),dy=-Math.cos(a),X=f.x,Y=-f.y;
  const at=d=>[r2(X+dx*d),r2(Y+dy*d)];
  let s=`<g class="fx${isSel?' sel':''}" data-f="${f.id}"><circle class="hitc" cx="${X}" cy="${Y}" r=".6"/><g transform="translate(${X} ${Y}) rotate(${f.rot||0})">${sym(f.type)}</g>`;
- if(o.unit&&f.unit){const[ux,uy]=at(k.kind==='ell'?-k.B*.45:0);s+=`<text class="tu" x="${ux}" y="${uy}">${esc(f.unit)}</text>`}
+ if(o.unit&&f.unit){const[ux,uy]=at(k.kind==='ell'?-k.B*.45:/^mh/.test(k.kind)?-.59:0);s+=`<text class="tu" x="${ux}" y="${uy}">${esc(f.unit)}</text>`}
  if(k.tag){s+=`<text class="ts" x="${r2(X-dy*.95)}" y="${r2(Y+dx*.95)}">${esc(k.tag)}</text>`}
  let d=-k.F+.55;
  if(o.ch&&f.ch!==''){const[cx,cy]=at(d);s+=`<circle class="ch" cx="${cx}" cy="${cy}" r=".42"/><text class="tc" x="${cx}" y="${cy}">${esc(f.ch)}</text>`;d+=.75}
