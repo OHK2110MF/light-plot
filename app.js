@@ -427,7 +427,9 @@ $('#hkTable').addEventListener('input',e=>{const el=e.target,f=plot.fixtures.fin
 $('#hkTable').addEventListener('change',e=>{if(e.target.dataset.k==='ch'||e.target.dataset.k==='type')renderHook()});
 $('#hkTable').addEventListener('click',e=>{const id=e.target.closest('[data-show]')?.dataset.show;if(!id)return;const f=plot.fixtures.find(f=>f.id===id);showTab('plot');select('f',[id]);requestAnimationFrame(()=>centerOn(f.x,f.y))});
 $('#hkByPos').onchange=renderHook;
-function hookCSV(){const q=v=>`"${String(v??'').replace(/"/g,'""')}"`;return['Channel,Position,Unit,Type,Color,Focus,Purpose,Notes',...hookRows().map(f=>[f.ch,posOf(f.pos)?.name||'',f.unit,tName(f.type),f.color,f.focus,f.purpose,f.notes].map(q).join(','))].join('\n')}
+/* A cell that starts with = + - @ (or a tab or line break) would run as a formula in Excel, Sheets or Numbers,
+   so it gets a leading apostrophe, which spreadsheets show as plain text. */
+function hookCSV(){const q=v=>{let s=String(v??'');if(/^[=+\-@\t\r\n\uFF1D\uFF0B\uFF0D\uFF20]/.test(s))s="'"+s;return `"${s.replace(/"/g,'""')}"`};return['Channel,Position,Unit,Type,Color,Focus,Purpose,Notes',...hookRows().map(f=>[f.ch,posOf(f.pos)?.name||'',f.unit,tName(f.type),f.color,f.focus,f.purpose,f.notes].map(q).join(','))].join('\n')}
 $('#hkCsv').onclick=()=>saveFile(safe()+' hookup.csv',hookCSV());
 
 /* ---------- show info ---------- */
