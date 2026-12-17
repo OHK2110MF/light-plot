@@ -514,15 +514,15 @@ let pendingName=false;
 $('#showName').addEventListener('input',e=>{if(pendingName){commit();pendingName=false}plot.meta.show=e.target.value;changed()});
 
 /* ======================================================
-   SAVING: device (instant) · cloud (account) · folder (Mac app) · versions
+   SAVING: device (instant) · cloud (account) · versions
    ====================================================== */
 const LS={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v);return true}catch{return false}},del(k){try{localStorage.removeItem(k)}catch{}}};
 const idx=()=>{try{return JSON.parse(LS.get('lp.index')||'{}')}catch{return{}}};
-let local={ok:null,at:0}, cloud={st:'wait',at:0,msg:''}, folder={on:false,st:'off',at:0,dir:LS.get('lp.folderDir')||'~/Documents/Light Plots',msg:''};
-let db=null, me=null, desk=null, dl=null, cloudIdx={}, saveT=null, cloudT=null, folderT=null, lastBackup=0;
+let local={ok:null,at:0}, cloud={st:'wait',at:0,msg:''};
+let me=null, cloudIdx={}, saveT=null, cloudT=null;
 function safe(){return(plot.meta.show||'Untitled plot').replace(/[\/\\:*?"<>|]+/g,'-').trim().slice(0,80)||'Untitled plot'}
 
-function queueSave(){clearTimeout(saveT);saveT=setTimeout(saveLocal,250);clearTimeout(cloudT);cloudT=setTimeout(saveCloud,2500);clearTimeout(folderT);folderT=setTimeout(saveFolder,2500);setStatus()}
+function queueSave(){clearTimeout(saveT);saveT=setTimeout(saveLocal,250);clearTimeout(cloudT);cloudT=setTimeout(saveCloud,2500);setStatus()}
 function saveLocal(){
  const j=JSON.stringify(plot),ok=LS.set('lp.plot.'+plot.id,j);
  const ix=idx();ix[plot.id]={...ix[plot.id],name:plot.meta.show||'Untitled plot',updated:plot.updated,n:plot.fixtures.length,owner:ix[plot.id]?.owner||(me&&!unclaimed?.has(plot.id)?me:null)};LS.set('lp.index',JSON.stringify(ix));LS.set('lp.last',plot.id);
@@ -536,26 +536,16 @@ async function upsertPlot(p){if(JSON.stringify(p).length>ACCOUNT_MAX_CHARS)throw
 let cloudChain=Promise.resolve();
 function saveCloud(){if(!sb||!me)return cloudChain;{const ow=idx()[plot.id]?.owner;if(ow?ow!==me:unclaimed?.has(plot.id))return cloudChain}const snap=clone(plot);if(cloudIdx[snap.id]?.updated===snap.updated)return cloudChain;cloud.st='saving';setStatus();
  return cloudChain=cloudChain.then(()=>upsertPlot(snap)).then(()=>{cloud={st:'ok',at:Date.now(),msg:''}},e=>{cloud={st:'err',at:cloud.at,msg:navigator.onLine?cloudErrText(e):'You are offline. Work is saved on this computer and will upload when you reconnect.'}}).then(setStatus)}
-async function saveFolder(){
- if(!folder.on||!desk?.fs)return;folder.st='saving';setStatus();
- try{await desk.fs.mkdir(folder.dir,{recursive:true});const j=JSON.stringify(plot,null,1);
-  await desk.fs.writeFile(`${folder.dir}/${safe()}.lightplot.json`,j,'utf8');
-  if(Date.now()-lastBackup>10*60e3){lastBackup=Date.now();const d=new Date(),p=n=>String(n).padStart(2,'0');
-   await desk.fs.mkdir(folder.dir+'/Backups',{recursive:true});
-   await desk.fs.writeFile(`${folder.dir}/Backups/${safe()} ${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}${p(d.getMinutes())}.lightplot.json`,j,'utf8')}
-  folder.st='ok';folder.at=Date.now();folder.msg=''}
- catch(e){folder.st='err';folder.msg=String(e?.message||e)}
- setStatus()}
-function flushAll(say){clearTimeout(saveT);saveLocal();clearTimeout(cloudT);saveCloud();clearTimeout(folderT);saveFolder();if(say)toast('Saved'+(me?' to this device and your account':' to this device')+(folder.on?' and your folder':''))}
-addEventListener('pagehide',()=>{if(plot){saveLocal();saveCloud();saveFolder()}});
+function flushAll(say){clearTimeout(saveT);saveLocal();clearTimeout(cloudT);saveCloud();if(say)toast('Saved'+(me?' to this device and your account':' to this device'))}
+addEventListener('pagehide',()=>{if(plot){saveLocal();saveCloud()}});
 addEventListener('beforeunload',()=>{if(plot)saveLocal()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&plot)flushAll()});
 
 const tm=t=>t?new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'';
-function setStatus(){const el=$('#status'),busy=cloud.st==='saving'||folder.st==='saving',bad=local.ok===false||cloud.st==='err'||folder.st==='err';
+function setStatus(){const el=$('#status'),busy=cloud.st==='saving',bad=local.ok===false||cloud.st==='err';
  el.className=busy?'busy':bad?'bad':'';
- const where=[local.ok!==false?'device':null,cloud.st==='ok'&&me?'account':null,folder.on&&folder.st==='ok'?'folder':null].filter(Boolean);
- $('#statusTxt').textContent=bad?'Save problem: click':busy?'Saving…':`Saved ${tm(Math.max(local.at,cloud.at,folder.at))} · ${where.join(' + ')}`;
+ const where=[local.ok!==false?'device':null,cloud.st==='ok'&&me?'account':null].filter(Boolean);
+ $('#statusTxt').textContent=bad?'Save problem: click':busy?'Saving…':`Saved ${tm(Math.max(local.at,cloud.at))} · ${where.join(' + ')}`;
  if(!$('#modal').hidden&&$('#dlg').dataset.v==='save')saveDlg()}
 
 /* ---------- sign-in and account sync (Supabase) ---------- */
@@ -693,11 +683,6 @@ async function signOut(clear){const uid=me;if(!uid)return;
  if(still){sessionStorage.setItem('lp.signedOutNote',text);location.reload();return} /* last resort: a fresh page has no session in memory */
  toast(text,btn,fn,btn?20000:5000)}
 $('#bAcct').onclick=acctDlg;
-let hintFolder=false;
-async function enableFolder(){if(!desk?.fs)return;
- try{const r=await desk.permissions.request(['full-access']);if(r['full-access']!=='granted'){folder.st='err';folder.msg='Access to files was not allowed.';setStatus();return}
-  folder.on=true;LS.set('lp.folderOn','1');await saveFolder();toast(`Autosaving to ${folder.dir}`)}
- catch(e){folder.st='err';folder.msg=String(e?.message||e);setStatus()}}
 function drawIcon(){const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
  g.fillStyle='#1240e0';g.beginPath();g.roundRect(16,16,224,224,48);g.fill();
  g.fillStyle='rgba(255,204,0,.9)';g.beginPath();g.moveTo(110,120);g.lineTo(146,120);g.lineTo(196,222);g.lineTo(60,222);g.closePath();g.fill();
@@ -727,14 +712,11 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&!M.hidden)closeDlg()});
 function saveDlg(){const sv=(on,err,t,p)=>`<div class="sv"><span class="s ${err?'err':on?'on':''}"></span><div><b>${t}</b><p>${p}</p></div>`;
  const hist=(()=>{try{return JSON.parse(LS.get('lp.hist.'+plot.id)||'[]')}catch{return[]}})();
  openDlg('save',`<h2>Autosave</h2><p class="note">Every change is saved as you make it. Reloading or closing the page won't lose your work.</p>
- ${sv(local.ok!==false,local.ok===false,'This device',local.ok===false?'This browser blocked local storage. Rely on your account or the Mac app.':`Saved instantly to this browser. Last: ${tm(local.at)||'just now'}.`)}<span></span></div>
+ ${sv(local.ok!==false,local.ok===false,'This device',local.ok===false?'This browser blocked local storage. Sign in so your work saves to your account.':`Saved instantly to this browser. Last: ${tm(local.at)||'just now'}.`)}<span></span></div>
  ${sv(cloud.st==='ok'&&me,cloud.st==='err','Your account',!sb?'Sign-in is not set up on this copy of the site.':!me?'Sign in to save to your account and open your latest plot on any computer.':cloud.st==='err'?esc(cloud.msg):`Signed in as ${esc(meEmail)}. Saved to your account a few seconds after each change. Last: ${tm(cloud.at)||'…'}.`)}${sb&&!me?'<button class="pri" id="sSignIn">Sign in</button>':'<span></span>'}</div>
  <hr><h3>Earlier versions of this plot</h3><p class="note">A snapshot is kept every 5 minutes while you work (last 30).</p>
  <div class="list">${hist.slice().reverse().map((h,i)=>`<div class="item"><b>${new Date(h.at).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit',month:'short',day:'numeric'})}</b><small>${esc(h.n)} lights</small><button data-restore="${hist.length-1-i}">Restore</button></div>`).join('')||'<p class="note">None yet.</p>'}</div>`);
- $('#fOn')&&($('#fOn').onclick=enableFolder);$('#sSignIn')&&($('#sSignIn').onclick=acctDlg);
- $('#fShow')&&($('#fShow').onclick=()=>desk.shell.showItemInFolder(`${folder.dir}/${safe()}.lightplot.json`).catch(e=>toast(e.message)));
- $('#fOff')&&($('#fOff').onclick=()=>{folder.on=false;folder.st='off';LS.set('lp.folderOn','0');setStatus();saveDlg()});
- $('#fSet')&&($('#fSet').onclick=()=>{const v=$('#fDir').value.trim();if(!v)return;folder.dir=v;LS.set('lp.folderDir',v);saveFolder();saveDlg()});
+ $('#sSignIn')&&($('#sSignIn').onclick=acctDlg);
  D.querySelectorAll('[data-restore]').forEach(b=>b.onclick=()=>{const h=hist[+b.dataset.restore];commit();const keep=plot.id;plot=fix(JSON.parse(h.j));plot.id=keep;plot.updated=Date.now();afterLoad();queueSave();closeDlg();toast('Restored. Undo puts it back.','Undo',undo)})}
 $('#status').onclick=saveDlg;
 
@@ -742,12 +724,10 @@ async function plotsDlg(){
  const ix=idx(),all={};
  Object.entries(ix).filter(([id,v])=>me?(!v.owner||v.owner===me):(!v.owner||v.kept)).forEach(([id,v])=>all[id]={...v,where:'device'});
  if(me)Object.entries(cloudIdx).forEach(([id,v])=>all[id]={...(all[id]||{}),...(!all[id]||v.updated>all[id].updated?v:{}),where:all[id]?'both':'cloud'});
- let files=[];if(folder.on&&desk?.fs){try{files=(await desk.fs.readdir(folder.dir)).filter(f=>f.isFile&&f.name.endsWith('.lightplot.json')).map(f=>f.name)}catch{}}
  const list=Object.entries(all).sort((a,b)=>b[1].updated-a[1].updated);
  openDlg('plots',`<h2>Plots</h2><div class="row" style="margin:8px 0"><button class="pri" id="pNew">New blank plot</button><button id="pDup">Duplicate this plot</button><button id="pImp">Open a file…</button></div>
  <div class="list">${list.map(([id,v])=>`<div class="item ${id===plot.id?'cur':''}"><b>${esc(v.name||'Untitled plot')}</b><small>${esc(v.n??'')} lights · ${new Date(v.updated).toLocaleDateString()} · ${v.where==='cloud'?'account':v.where==='both'?'device + account':'device'}</small>${id===plot.id?'<small>open now</small>':`<button data-open="${esc(id)}">Open</button><button class="danger" data-del="${esc(id)}">Delete</button>`}</div>`).join('')}</div>
- ${files.length?`<h3>In your folder</h3><div class="list">${files.map(n=>`<div class="item"><b>${esc(n.replace('.lightplot.json',''))}</b><button data-file="${esc(n)}">Open</button></div>`).join('')}</div>`:''}
- <p class="note">Need a fresh copy of the school's draft? <button id="pSeed">Add the starter plot</button></p>`);
+ <p class="note">Want the sample plot again? <button id="pSeed">Add the sample plot</button></p>`);
  $('#pNew').onclick=()=>{newPlot();closeDlg()};
  $('#pDup').onclick=()=>{flushAll();const p=clone(plot);p.id=uid();p.meta.show+=' (copy)';p.updated=Date.now();openPlot(p);closeDlg();toast('Made a copy')};
  $('#pImp').onclick=()=>$('#fileIn').click();
@@ -759,7 +739,7 @@ async function plotsDlg(){
  D.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Delete for good?';return}
   const id=b.dataset.del;LS.del('lp.plot.'+id);LS.del('lp.hist.'+id);const ix=idx();delete ix[id];LS.set('lp.index',JSON.stringify(ix));
   if(sb&&me&&cloudIdx[id]){const{error}=await sb.from('plots').delete().eq('id',id);if(error)toast('Could not delete the account copy');else delete cloudIdx[id]}plotsDlg()});
- D.querySelectorAll('[data-file]').forEach(b=>b.onclick=async()=>{try{const j=await desk.fs.readFile(`${folder.dir}/${b.dataset.file}`,'utf8');flushAll();openPlot(fix(JSON.parse(j)));closeDlg()}catch(e){toast('Could not open: '+e.message)}})}
+ }
 $('#bPlots').onclick=plotsDlg;
 $('#fileIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>LIM.fileBytes){toast('That file is too big to be a light plot');return}
  try{const p=JSON.parse(await f.text());if(!Array.isArray(p.fixtures))throw 0;flushAll();if(idx()[p.id]||cloudIdx[p.id]){p.id=uid()}openPlot(fix(p));closeDlg();toast('Opened '+f.name)}catch{toast("That file isn't a light plot")}};
@@ -789,18 +769,15 @@ function afterLoad(){cleanSel();$('#showName').value=plot.meta.show||'';renderPa
 function openPlot(p){plot=p;undoS=[];redoS=[];sel={k:null,ids:new Set()};setStamp(null);afterLoad();queueSave()}
 function newPlot(){flushAll();const p=blank();p.positions.push({id:uid(),name:'1st Electric',y:4,x1:-18,x2:18},{id:uid(),name:'FOH 1',y:-10,x1:-18,x2:18});openPlot(p);toast('New plot started. Your other plots are under Plots.')}
 let readyRes;const whenReady=new Promise(r=>readyRes=r);
-function start(d){
+function start(){
  let p=null;
- if(d?.plot)p=d.plot;
  if(!p){const last=LS.get('lp.last');if(last){try{p=JSON.parse(LS.get('lp.plot.'+last))}catch{}}}
  if(!p){const ix=Object.entries(idx()).filter(([id,v])=>!v.owner||v.kept).sort((a,b)=>b[1].updated-a[1].updated)[0];if(ix)try{p=JSON.parse(LS.get('lp.plot.'+ix[0]))}catch{}}
  {const n=sessionStorage.getItem('lp.signedOutNote');if(n){sessionStorage.removeItem('lp.signedOutNote');setTimeout(()=>toast(n),300)}}
  const fresh=!p;plot=fix(p||seed());if(fresh)freshSeedId=plot.id;
- if(d?.view)view=d.view;
- afterLoad();if(d?.view)requestAnimationFrame(renderPlot);
+ afterLoad();
  saveLocal();readyRes();
  if(fresh)toast(sb?'This is a sample plot. Sign in to open your saved plots.':'This is a sample plot. Your work saves on this computer as you go.',sb?'Sign in':null,acctDlg,9000);
- window.claude?.hot?.snapshot?.(()=>({plot,view}))}
-const hot=window.claude?.hot;
-hot?.ready?hot.ready(start):start(hot?.data??{});
+ }
+start();
 }
