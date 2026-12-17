@@ -7,3 +7,11 @@ window.LIGHTPLOT_CONFIG = {
   allowedDomain: '',    // e.g. 'yourschool.org' to allow only school email addresses (also edit supabase.sql)
   turnstileSiteKey: '0x4AAAAAAGzhE8LPIoSp-jYp'  // Cloudflare Turnstile site key for the sign-in check (public). See SETUP.md before filling it in.
 };
+
+// Copies of the site running on this computer (localhost, or a file opened directly) never use the real
+// database above. They load config.dev.js instead: a separate test project, kept out of git (see SETUP.md).
+// If config.dev.js is missing, sign-in is simply switched off for the local copy.
+if (/^(localhost|127\.0\.0\.1|\[::1\]|.*\.localhost)?$/.test(location.hostname)) {
+  window.LIGHTPLOT_CONFIG = { supabaseUrl: '', supabaseAnonKey: '', google: false, allowedDomain: '', turnstileSiteKey: '', dev: true };
+  document.write('<script src="config.dev.js"><\/script>');
+}

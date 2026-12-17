@@ -8,6 +8,7 @@ Light plot is a static site. It needs GitHub Pages to host it and a free [Supaba
 | `app.js` | The app's code |
 | `vendor/supabase-js-2.45.4.js` | Supabase's sign-in and database library. A copy is kept here so the site loads no scripts from other websites. |
 | `config.js` | Your Supabase project URL and public key |
+| `config.dev.example.js` | Template for `config.dev.js`, the settings a copy running on your own computer uses |
 | `supabase.sql` | Database setup you run once |
 | `supabase-limits.sql` | Storage limits you run once, after `supabase.sql` |
 
@@ -46,6 +47,17 @@ This stops scripts from using your site to send floods of sign-in emails. It use
 4. In Supabase, open **Authentication** › **Attack Protection**, turn on **CAPTCHA protection**, choose **Turnstile**, paste the **secret key**, and save.
 
 To turn it off again, do it the other way round: switch it off in Supabase first, then empty `turnstileSiteKey`.
+
+## 5. A test database for working on the site (optional)
+
+A copy of the site running on your own computer (`localhost`, or the file opened directly) never uses the real database. It loads `config.dev.js` instead, and if that file is missing, sign-in is simply off for the local copy. To test sign-in and saving locally:
+
+1. Create a second free Supabase project, for example `light-plot-test`. Run `supabase.sql` and then `supabase-limits.sql` in it, as in step 1.
+2. In that project's **Authentication** › **URL Configuration**, set **Site URL** to `http://localhost:8766/` and add a **Redirect URL** of `http://localhost:8766/**`.
+3. Copy `config.dev.example.js` to `config.dev.js` and fill in the **test** project's URL and publishable key. Git ignores this file, so it is never uploaded.
+4. In `index.html`, add the test project's URL to `connect-src` in the Content-Security-Policy line, after the real one, separated by a space. Without it the browser blocks the local copy from reaching the test project.
+
+Keep `localhost` out of the **real** project's Redirect URLs, so a sign-in link from the real site can never send someone to a copy on a computer.
 
 ## Options
 

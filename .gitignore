@@ -1,0 +1,16 @@
+# Local settings for a test Supabase project (see SETUP.md)
+config.dev.js
+
+# Never commit secrets, keys or database exports
+.env
+.env.*
+*.pem
+*.key
+*.dump
+*.sql.gz
+*.backup
+
+# System and tool files
+.DS_Store
+.claude/
+node_modules/

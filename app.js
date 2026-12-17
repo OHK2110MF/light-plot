@@ -632,6 +632,7 @@ async function showCaptcha(){captcha.token='';captcha.failed=false;const el=$('#
  catch(e){captcha.failed=true;console.warn('Light plot: sign-in check problem',e)}}
 function resetCaptcha(){captcha.token='';try{if(captcha.id!=null)window.turnstile?.reset(captcha.id)}catch(e){}}
 function acctDlg(){
+ if(!sb&&CFG.dev){openDlg('acct',`<h2>Sign in</h2><p>This copy is running on your computer, so it never uses the real database. To test sign-in here, set up a separate test project in <code>config.dev.js</code>. SETUP.md explains how.</p><p class="note">Your work still saves on this computer.</p>`);return}
  if(!sb){openDlg('acct',`<h2>Sign in</h2><p>Sign-in isn't set up on this copy of the site yet. Whoever runs the site needs to add the Supabase settings to <code>config.js</code>. The README explains how.</p><p class="note">Your work still saves on this computer.</p>`);return}
  if(me){openDlg('acct',`<h2>Your account</h2><p>Signed in as <b>${esc(meEmail)}</b>. Your plots save to your account, so the latest one opens on any computer you sign in on.</p>
   <div class="row"><button class="pri" id="aOutClear">Sign out and remove my plots from this computer</button></div>
