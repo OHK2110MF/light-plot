@@ -242,14 +242,14 @@ function typeGeom(kind,deg){if(kind==='ell'){const d=Math.max(5,Math.min(70,+deg
 const YOKE='<path d="M-.5 .38H.5V.8H-.5Z"/>',DOT='style="fill:currentColor;stroke:none"';
 function sym(id){const k=getT(id);
  switch(k.kind){
-  case 'ell':return `<path d="M-.3 ${k.F}H.3L.38 0H-.38Z"/><path d="M-.45 0H.45V${k.B-.3}Q.45 ${k.B} 0 ${k.B}Q-.45 ${k.B} -.45 ${k.B-.3}Z"/>`;
+  case 'ell':return `<path d="M-.3 ${N(k.F)}H.3L.38 0H-.38Z"/><path d="M-.45 0H.45V${N(k.B)-.3}Q.45 ${N(k.B)} 0 ${N(k.B)}Q-.45 ${N(k.B)} -.45 ${N(k.B)-.3}Z"/>`;
   case 'fres':return `<rect x="-.5" y="-.55" width="1" height="1.1" rx=".12"/><path d="M-.5 -.3H.5"/>`;
   case 'par':return `<rect x="-.42" y="-.62" width=".84" height="1.24" rx=".42"/>`;
   case 'led':return `<rect x="-.55" y="-.5" width="1.1" height="1" rx=".18"/><path d="M-.55 -.2H.55"/>`;
   case 'cyc':return `<path d="M-.75 -.5H.75L.5 .5H-.5Z"/>`;
   case 'mover':return `<circle class="b" r=".6"/><circle class="b" r=".3"/>`;
   case 'flood':return `<circle class="b" r=".65"/><path d="M-.45 -.45L.45 .45M.45 -.45L-.45 .45"/>`;
-  case 'follow':return `<path d="M-.32 ${k.F}H.32V${k.B}H-.32Z"/><path d="M-.5 -.2H.5V.4H-.5Z"/>`;
+  case 'follow':return `<path d="M-.32 ${N(k.F)}H.32V${N(k.B)}H-.32Z"/><path d="M-.5 -.2H.5V.4H-.5Z"/>`;
   case 'mhwash':return `${YOKE}<circle class="b" r=".62"/>${[[0,0],...[0,1,2,3,4,5].map(i=>[.34*Math.cos(i*Math.PI/3),.34*Math.sin(i*Math.PI/3)])].map(([x,y])=>`<circle r=".1" cx="${r2(x)}" cy="${r2(y)}" ${DOT}/>`).join('')}`;
   case 'mhspot':return `${YOKE}<circle class="b" r=".62"/><circle class="b" r=".32"/><path d="M0 -.32V.32M-.32 0H.32" style="fill:none"/>`;
   case 'mhbeam':return `${YOKE}<circle class="b" r=".56"/><circle r=".2" ${DOT}/>`;
@@ -288,10 +288,42 @@ function seed(){
  [[-10,5.5],[0,5.5],[10,5.5],[-10,13.5],[0,13.5],[10,13.5],[-10,21.5],[0,21.5],[10,21.5]].forEach(([x,y],i)=>p.areas.push({id:uid(),x,y,label:A[i]}));
  renumberAll(p);
  return p}
-function fix(p){ /* make old or imported data safe */
- const b=blank();p.meta={...b.meta,...(p.meta||{})};p.stage={...b.stage,...(p.stage||{})};p.opts={...b.opts,...(p.opts||{})};
- p.positions=Array.isArray(p.positions)?p.positions:[];p.fixtures=Array.isArray(p.fixtures)?p.fixtures:[];p.areas=Array.isArray(p.areas)?p.areas:[];
- p.typeNames=p.typeNames||{};p.house={...b.house,...(p.house||{})};p.shapes=Array.isArray(p.shapes)?p.shapes:[];p.customTypes=Array.isArray(p.customTypes)?p.customTypes:[];p.id=p.id||uid();p.updated=p.updated||Date.now();return p}
+/* ---------- loading data safely ----------
+   Every plot that comes in (opened file, this browser's storage, version history,
+   the account) goes through fix(). It keeps only known fields, forces each one to
+   the right type and a sensible range, and replaces anything else, so nothing in a
+   plot can become HTML or script when it is drawn. */
+const ID_RE=/^[A-Za-z0-9_-]{1,40}$/;
+const N=v=>{v=+v;return isFinite(v)?v:0};
+const LIM={fixtures:3000,positions:300,areas:300,shapes:300,customTypes:100,fileBytes:5e6};
+function fix(p){
+ const obj=x=>x&&typeof x==='object'&&!Array.isArray(x)?x:{};
+ const list=(x,max)=>Array.isArray(x)?x.filter(e=>e&&typeof e==='object'&&!Array.isArray(e)).slice(0,max):[];
+ const num=(v,d,lo,hi)=>{if(typeof v==='string'&&v.trim()!=='')v=+v;return typeof v==='number'&&isFinite(v)?Math.min(hi,Math.max(lo,v)):d};
+ const str=(v,d,max)=>v==null?d:(typeof v==='string'||typeof v==='number'?String(v):d).slice(0,max);
+ const bool=(v,d)=>typeof v==='boolean'?v:d;
+ const pick=(v,ok,d)=>ok.includes(v)?v:d;
+ const ids=()=>{const seen=new Set();return v=>{let id=typeof v==='string'&&ID_RE.test(v)&&!seen.has(v)?v:uid();while(seen.has(id))id=uid();seen.add(id);return id}};
+ p=obj(p);const b=blank(),C=2000;
+ const m=obj(p.meta),meta={};for(const k in b.meta)meta[k]=str(m[k],b.meta[k],k==='notes'?5000:200);
+ const s=obj(p.stage),bs=b.stage,stage={type:pick(s.type,['pros','thrust','blackbox'],bs.type),pw:num(s.pw,bs.pw,1,300),depth:num(s.depth,bs.depth,1,300),
+  apron:num(s.apron,bs.apron,0,100),apronShape:pick(s.apronShape,['angled','straight','curved'],bs.apronShape),thrustW:num(s.thrustW,bs.thrustW,1,300),wing:num(s.wing,bs.wing,0,100)};
+ const h=obj(p.house),bh=b.house,house={show:bool(h.show,bh.show),depth:num(h.depth,bh.depth,1,300),wFront:num(h.wFront,bh.wFront,1,300),wBack:num(h.wBack,bh.wBack,1,300),
+  rows:Math.round(num(h.rows,bh.rows,0,200)),firstRow:num(h.firstRow,bh.firstRow,0,300),rowSp:num(h.rowSp,bh.rowSp,1,20),aisles:pick(h.aisles,['none','center','sides','both'],bh.aisles),
+  aisleW:num(h.aisleW,bh.aisleW,0,50),curved:bool(h.curved,bh.curved),curve:num(h.curve,bh.curve,-50,50),seats:bool(h.seats,bh.seats),seatW:num(h.seatW,bh.seatW,.75,10),
+  rowLabels:bool(h.rowLabels,bh.rowLabels),pit:num(h.pit,bh.pit,0,50),balcony:num(h.balcony,bh.balcony,0,300),booth:bool(h.booth,bh.booth),boothW:num(h.boothW,bh.boothW,1,100),boothD:num(h.boothD,bh.boothD,1,100)};
+ const o=obj(p.opts),bo=b.opts,opts={};for(const k in bo)opts[k]=k==='unitsFrom'?pick(o[k],['SL','SR'],bo[k]):bool(o[k],bo[k]);
+ const tn=obj(p.typeNames),typeNames={};Object.keys(tn).slice(0,300).forEach(k=>{if(ID_RE.test(k)&&typeof tn[k]==='string'&&tn[k])typeNames[k]=tn[k].slice(0,80)});
+ const ctId=ids(),ctMap=new Map(),customTypes=list(p.customTypes,LIM.customTypes).map(t=>{const id=ctId(t.id),kind=pick(t.kind,Object.keys(KINDS),'ell'),deg=Math.round(num(t.deg,36,5,70));
+  ctMap.set(String(t.id),id);return{id,name:str(t.name,'Custom light',80)||'Custom light',kind,deg,tag:str(t.tag,'',8),...typeGeom(kind,deg),custom:true}});
+ const pId=ids(),posMap=new Map(),positions=list(p.positions,LIM.positions).map(q=>{const id=pId(q.id);posMap.set(String(q.id),id);
+  return{id,name:str(q.name,'Pipe',80),y:num(q.y,0,-C,C),x1:num(q.x1,-10,-C,C),x2:num(q.x2,10,-C,C),rot:num(q.rot,0,-3600,3600)}});
+ const fId=ids(),fixtures=list(p.fixtures,LIM.fixtures).map(f=>({id:fId(f.id),pos:posMap.get(String(f.pos))??null,x:num(f.x,0,-C,C),y:num(f.y,0,-C,C),rot:num(f.rot,0,-3600,3600),
+  type:Object.hasOwn(TT,f.type)?f.type:ctMap.get(String(f.type))??'s4-36',ch:str(f.ch,'',20),unit:str(f.unit,'',20),color:str(f.color,'',60),focus:str(f.focus,'',80),purpose:str(f.purpose,'',200),notes:str(f.notes,'',1000)}));
+ const aId=ids(),areas=list(p.areas,LIM.areas).map(a=>({id:aId(a.id),x:num(a.x,0,-C,C),y:num(a.y,0,-C,C),label:str(a.label,'',40)}));
+ const sId=ids(),shapes=list(p.shapes,LIM.shapes).map(o=>({id:sId(o.id),x:num(o.x,0,-C,C),y:num(o.y,0,-C,C),w:num(o.w,8,.5,500),h:num(o.h,4,.5,500),rot:num(o.rot,0,-3600,3600),
+  label:str(o.label,'',80),style:pick(o.style,['solid','dashed'],'solid')}));
+ return{id:typeof p.id==='string'&&ID_RE.test(p.id)?p.id:uid(),v:1,updated:Math.round(num(p.updated,Date.now(),0,8.64e15)),meta,stage,house,positions,fixtures,areas,shapes,customTypes,opts,typeNames}}
 function renumberAll(p=plot){if(!p.opts.autoUnits)return;p.positions.forEach(q=>renumberPipe(q.id,p))}
 function pGeom(q){const a=(q.rot||0)*Math.PI/180,cx=(q.x1+q.x2)/2,cy=q.y,h=(q.x2-q.x1)/2,ux=Math.cos(a),uy=Math.sin(a);return{cx,cy,h,ux,uy,ax:cx-ux*h,ay:cy-uy*h,bx:cx+ux*h,by:cy+uy*h}}
 const along=(g,f)=>(f.x-g.cx)*g.ux+(f.y-g.cy)*g.uy;
@@ -317,9 +349,9 @@ function select(k,ids){sel={k:ids.length?k:null,ids:new Set(ids)};renderPlot();r
 /* ---------- drawing ---------- */
 function toWorld(cx,cy){const r=S.getBoundingClientRect();return{x:(cx-r.left-view.tx)/view.s,y:-(cy-r.top-view.ty)/view.s}}
 function fxMarkup(f,isSel){
- const k=getT(f.type),o=plot.opts,a=(f.rot||0)*Math.PI/180,dx=Math.sin(a),dy=-Math.cos(a),X=f.x,Y=-f.y;
+ const k=getT(f.type),o=plot.opts,a=(f.rot||0)*Math.PI/180,dx=Math.sin(a),dy=-Math.cos(a),X=N(f.x),Y=-N(f.y);
  const at=d=>[r2(X+dx*d),r2(Y+dy*d)];
- let s=`<g class="fx${isSel?' sel':''}" data-f="${f.id}"><circle class="hitc" cx="${X}" cy="${Y}" r=".6"/><g transform="translate(${X} ${Y}) rotate(${f.rot||0})">${sym(f.type)}</g>`;
+ let s=`<g class="fx${isSel?' sel':''}" data-f="${esc(f.id)}"><circle class="hitc" cx="${X}" cy="${Y}" r=".6"/><g transform="translate(${X} ${Y}) rotate(${N(f.rot)})">${sym(f.type)}</g>`;
  if(o.unit&&f.unit){const[ux,uy]=at(k.kind==='ell'?-k.B*.45:/^mh/.test(k.kind)?-.59:0);s+=`<text class="tu" x="${ux}" y="${uy}">${esc(f.unit)}</text>`}
  if(k.tag){s+=`<text class="ts" x="${r2(X-dy*.95)}" y="${r2(Y+dx*.95)}">${esc(k.tag)}</text>`}
  let d=-k.F+.55;
@@ -329,11 +361,11 @@ function fxMarkup(f,isSel){
  if(o.color&&f.color){const[cx,cy]=at(-k.B-.35);s+=`<text class="ts" x="${cx}" y="${cy}">${esc(f.color)}</text>`}
  return s+'</g>'}
 function stageMarkup(){
- const st=plot.stage,{pw,depth,apron,wing}=st,L=-pw/2,R=pw/2,Wd=pw/2+wing,c=Math.min(3,pw/6),bb=st.type==='blackbox';
+ const st=plot.stage,pw=N(st.pw),depth=N(st.depth),apron=N(st.apron),wing=N(st.wing),L=-pw/2,R=pw/2,Wd=pw/2+wing,c=Math.min(3,pw/6),bb=st.type==='blackbox';
  let s=`<path class="stg" d="M${-Wd} 0V${-depth}H${Wd}V0"/>`;
  if(!bb)s+=`<path class="stg thick" d="M${-Wd} 0H${L}M${R} 0H${Wd}"/>`;
  s+=`<path class="stg dash" d="M${L} 0H${R}M0 ${Math.max(apron,0)+1.5}V${-depth}"/>`;
- if(st.type==='thrust'){const t=st.thrustW/2;s+=`<path class="stg" d="M${-t} 0V${apron}H${t}V0"/>`}
+ if(st.type==='thrust'){const t=N(st.thrustW)/2;s+=`<path class="stg" d="M${-t} 0V${apron}H${t}V0"/>`}
  else if(apron>0){
   if(st.apronShape==='straight')s+=`<path class="stg" d="M${L} 0V${apron}H${R}V0"/>`;
   else if(st.apronShape==='curved')s+=`<path class="stg" d="M${L} 0Q0 ${apron*2} ${R} 0"/>`;
@@ -347,14 +379,14 @@ const rowName=i=>{let s='';i++;while(i>0){i--;s=String.fromCharCode(65+i%26)+s;i
 function houseMarkup(){const h=plot.house,st=plot.stage;if(!h.show)return'';
  const D=Math.max(1,h.depth),wf=h.wFront/2,wb=h.wBack/2,half=y=>wf+(wb-wf)*Math.min(1,y/D);
  let s=`<path class="hs wall" d="M${-wf} 0L${-wb} ${D}H${wb}L${wf} 0"/>`;
- if(h.pit>0){const e=Math.max(0,st.apron),pw=(st.type==='thrust'?st.thrustW:st.pw)-2;s+=`<rect class="hs dash" x="${-pw/2}" y="${e}" width="${pw}" height="${h.pit}"/><text class="hsl" x="0" y="${e+h.pit/2+.25}" text-anchor="middle">Orchestra pit</text>`}
- const aw=h.aisleW,ctr=h.aisles==='center'||h.aisles==='both',sides=h.aisles==='sides'||h.aisles==='both',sag=h.curved?h.curve:0,sw0=Math.max(.75,h.seatW||1.75),rs=Math.max(1,h.rowSp||3);
+ if(h.pit>0){const e=Math.max(0,st.apron),pw=(st.type==='thrust'?st.thrustW:st.pw)-2;s+=`<rect class="hs dash" x="${-pw/2}" y="${e}" width="${pw}" height="${N(h.pit)}"/><text class="hsl" x="0" y="${e+h.pit/2+.25}" text-anchor="middle">Orchestra pit</text>`}
+ let seatsLeft=8000;const aw=h.aisleW,ctr=h.aisles==='center'||h.aisles==='both',sides=h.aisles==='sides'||h.aisles==='both',sag=h.curved?h.curve:0,sw0=Math.max(.75,h.seatW||1.75),rs=Math.max(1,h.rowSp||3);
  const r0=Math.max(h.firstRow,h.pit>0?Math.max(0,st.apron)+h.pit+1.5:0);
  for(let i=0;i<Math.min(h.rows,200);i++){const y=r0+i*rs;if(y+Math.max(0,sag)+1.5>D)break;
   const w=half(y)-(sides?aw:.75);if(w<=1)continue;
   const gap=h.booth&&y+Math.max(0,sag)+1.5>D-h.boothD?h.boothW/2+.5:ctr?aw/2:0,segs=gap?[[-w,-gap],[gap,w]]:[[-w,w]],yy=x=>r2(y+sag*(x/w)**2);
   segs.forEach(([a,b])=>{if(b-a<1)return;
-   if(h.seats){const n=Math.max(1,Math.floor((b-a)/sw0)),sw=(b-a)/n;for(let j=0;j<n;j++){const x=a+sw*(j+.5);s+=`<rect class="hs seat" x="${r2(x-sw*.42)}" y="${r2(yy(x)-.1)}" width="${r2(sw*.84)}" height="1.3" rx=".2"/>`}}
+   if(h.seats&&seatsLeft>0){const n=Math.min(seatsLeft,Math.max(1,Math.floor((b-a)/sw0))),sw=(b-a)/n;seatsLeft-=n;for(let j=0;j<n;j++){const x=a+sw*(j+.5);s+=`<rect class="hs seat" x="${r2(x-sw*.42)}" y="${r2(yy(x)-.1)}" width="${r2(sw*.84)}" height="1.3" rx=".2"/>`}}
    else{let d=`M${r2(a)} ${yy(a)}`;for(let x=Math.ceil(a);x<b;x++)d+=`L${x} ${yy(x)}`;d+=`L${r2(b)} ${yy(b)}`;s+=`<path class="hs row" d="${d}"/>`}});
   if(h.rowLabels)s+=`<text class="hsl" x="${r2(-w-.5)}" y="${r2(yy(-w)+.5)}" text-anchor="end">${rowName(i)}</text>`}
  if(h.balcony>0){const y=h.balcony,w=half(y);s+=`<path class="hs dash" d="M${-w} ${y}H${w}"/><text class="hsl" x="${-w+1}" y="${y-.35}">Balcony rail (above)</text>`}
@@ -379,12 +411,12 @@ function plotMarkup(forExport){
   if(view.s>6&&(x1-x0)<600){let g='',g5='';for(let x=x0;x<=x1;x++)(x%5?(g+=`M${x} ${y0}V${y1}`):(g5+=`M${x} ${y0}V${y1}`));for(let y=y0;y<=y1;y++)(y%5?(g+=`M${x0} ${y}H${x1}`):(g5+=`M${x0} ${y}H${x1}`));s+=`<path class="g1" d="${g}"/><path class="g5" d="${g5}"/>`}
  }
  s+=stageMarkup();
- plot.shapes.forEach(o=>{s+=`<g class="sh${o.style==='dashed'?' dash':''}${sel.k==='s'&&sel.ids.has(o.id)?' sel':''}" data-s="${o.id}" transform="translate(${o.x} ${-o.y}) rotate(${-(o.rot||0)})"><rect x="${-o.w/2}" y="${-o.h/2}" width="${o.w}" height="${o.h}"/><text>${esc(o.label)}</text></g>`});
- plot.areas.forEach(a=>{s+=`<g class="ar${sel.k==='a'&&sel.ids.has(a.id)?' sel':''}" data-a="${a.id}"><circle cx="${a.x}" cy="${-a.y}" r=".85"/><text x="${a.x}" y="${-a.y}">${esc(a.label)}</text></g>`});
+ plot.shapes.forEach(o=>{s+=`<g class="sh${o.style==='dashed'?' dash':''}${sel.k==='s'&&sel.ids.has(o.id)?' sel':''}" data-s="${esc(o.id)}" transform="translate(${N(o.x)} ${-N(o.y)}) rotate(${-N(o.rot)})"><rect x="${-N(o.w)/2}" y="${-N(o.h)/2}" width="${N(o.w)}" height="${N(o.h)}"/><text>${esc(o.label)}</text></g>`});
+ plot.areas.forEach(a=>{s+=`<g class="ar${sel.k==='a'&&sel.ids.has(a.id)?' sel':''}" data-a="${esc(a.id)}"><circle cx="${N(a.x)}" cy="${-N(a.y)}" r=".85"/><text x="${N(a.x)}" y="${-N(a.y)}">${esc(a.label)}</text></g>`});
  plot.positions.forEach(q=>{const on=sel.k==='p'&&sel.ids.has(q.id),g=pGeom(q),ln=`x1="${r2(g.ax)}" y1="${r2(-g.ay)}" x2="${r2(g.bx)}" y2="${r2(-g.by)}"`;
   const lx=r2(g.ax-g.ux*.7),ly=r2(-(g.ay-g.uy*.7)),anc=g.ux>.4?'end':g.ux<-.4?'start':'middle',oy=Math.abs(g.ux)<=.4?(g.uy>0?.9:-.9):.25;
-  s+=`<g data-p="${q.id}"><line class="pipe${on?' sel':''}" ${ln}/><line class="hit" ${ln}/>
-  <text class="pn" x="${lx}" y="${r2(ly+oy)}" text-anchor="${anc}">${esc(q.name)}</text><text class="pd" x="${lx}" y="${r2(ly+oy+.7)}" text-anchor="${anc}">${fmtFt(q.y)}${q.rot?` · ${q.rot}°`:''}</text></g>`});
+  s+=`<g data-p="${esc(q.id)}"><line class="pipe${on?' sel':''}" ${ln}/><line class="hit" ${ln}/>
+  <text class="pn" x="${lx}" y="${r2(ly+oy)}" text-anchor="${anc}">${esc(q.name)}</text><text class="pd" x="${lx}" y="${r2(ly+oy+.7)}" text-anchor="${anc}">${fmtFt(q.y)}${q.rot?` · ${N(q.rot)}°`:''}</text></g>`});
  plot.fixtures.forEach(f=>{s+=fxMarkup(f,!forExport&&sel.k==='f'&&sel.ids.has(f.id))});
  s+=titleMarkup();
  return s}
@@ -405,7 +437,7 @@ function zoomAt(f,cx,cy){const r=S.getBoundingClientRect();cx??=r.width/2;cy??=r
 function centerOn(x,y){const r=S.getBoundingClientRect();view.s=Math.max(view.s,22);view.tx=r.width/2-x*view.s;view.ty=r.height/2+y*view.s;renderPlot()}
 
 /* ---------- palette ---------- */
-function renderPal(){$('#palList').innerHTML=allTypes().map(t=>`<button data-t="${t.id}" aria-pressed="${stamp===t.id}"><svg viewBox="-1 -1.6 2 3.2"><g>${sym(t.id)}</g></svg>${esc(tName(t.id))}</button>`).join('')+'<button data-custom style="justify-content:center;border-style:dashed">+ Custom light…</button>'}
+function renderPal(){$('#palList').innerHTML=allTypes().map(t=>`<button data-t="${esc(t.id)}" aria-pressed="${stamp===t.id}"><svg viewBox="-1 -1.6 2 3.2"><g>${sym(t.id)}</g></svg>${esc(tName(t.id))}</button>`).join('')+'<button data-custom style="justify-content:center;border-style:dashed">+ Custom light…</button>'}
 $('#palList').addEventListener('click',e=>{if(e.target.closest('[data-custom]'))return customDlg();const b=e.target.closest('[data-t]');if(!b)return;setStamp(stamp===b.dataset.t?null:b.dataset.t)});
 function setStamp(t){stamp=t;ghost=null;renderPal();S.classList.toggle('stamping',!!t);hint(t?`Click on a pipe to hang a ${tName(t)}. Keep clicking for more · Esc to stop`:'');renderPlot()}
 function hint(t){$('#hint').textContent=t}
@@ -507,7 +539,7 @@ function renderInsp(){
   const q=one&&posOf(f.pos);
   I.innerHTML=`<h3>${one?`${esc(tName(f.type))}`:`${fx.length} lights selected`}</h3>
   <p class="note">${one?(q?`${esc(q.name)}, unit ${esc(f.unit)}`:'Not on a pipe: drag it onto one'):'Changes apply to all selected lights.'}</p>
-  <label for="i_type">Type</label><select id="i_type" data-k="type">${fx.every(g=>g.type===f.type)?'':'<option value="">Mixed</option>'}${allTypes().map(t=>`<option value="${t.id}" ${fx.every(g=>g.type===f.type)&&f.type===t.id?'selected':''}>${esc(tName(t.id))}</option>`).join('')}</select>
+  <label for="i_type">Type</label><select id="i_type" data-k="type">${fx.every(g=>g.type===f.type)?'':'<option value="">Mixed</option>'}${allTypes().map(t=>`<option value="${esc(t.id)}" ${fx.every(g=>g.type===f.type)&&f.type===t.id?'selected':''}>${esc(tName(t.id))}</option>`).join('')}</select>
   <div class="grid2">${field('Channel','ch',same('ch'),'text',ph('ch')+' inputmode="numeric"')}${field('Unit #','unit',same('unit'),'text',ph('unit')+(plot.opts.autoUnits?' disabled title="Units number themselves. Turn this off in Show & stage."':''))}</div>
   <div class="grid2">${field('Color','color',same('color'),'text',ph('color')+' placeholder="R02, L201…"')}${field('Focus area','focus',same('focus'),'text',ph('focus'))}</div>
   ${field('Purpose','purpose',same('purpose'),'text',ph('purpose')+' placeholder="Front light, side, special…"')}
@@ -596,11 +628,11 @@ const chNum=f=>parseInt(f.ch)||Infinity;
 function hookRows(){const byPos=$('#hkByPos').checked,pidx=id=>{const q=posOf(id);return q?q.y:1e9};
  return [...plot.fixtures].sort((a,b)=>byPos?(pidx(a.pos)-pidx(b.pos))||((parseInt(a.unit)||0)-(parseInt(b.unit)||0)):(chNum(a)-chNum(b))||(pidx(a.pos)-pidx(b.pos))||((parseInt(a.unit)||0)-(parseInt(b.unit)||0)))}
 function renderHook(){
- const rows=hookRows(),c=(f,k,cls='')=>`<td class="${cls}"><input data-id="${f.id}" data-k="${k}" value="${esc(f[k])}" aria-label="${k}"></td>`;
+ const rows=hookRows(),c=(f,k,cls='')=>`<td class="${cls}"><input data-id="${esc(f.id)}" data-k="${k}" value="${esc(f[k])}" aria-label="${k}"></td>`;
  $('#hkTable').innerHTML=`<thead><tr><th>Ch</th><th>Position</th><th>Unit</th><th>Type</th><th>Color</th><th>Focus</th><th>Purpose</th><th>Notes</th><th></th></tr></thead><tbody>`+
  rows.map(f=>`<tr class="${sel.k==='f'&&sel.ids.has(f.id)?'sel':''}">${c(f,'ch','n')}<td>${esc(posOf(f.pos)?.name||'(not hung)')}</td><td>${esc(f.unit)}</td>
- <td><select data-id="${f.id}" data-k="type" aria-label="type">${allTypes().map(t=>`<option value="${t.id}" ${t.id===f.type?'selected':''}>${esc(tName(t.id))}</option>`).join('')}</select></td>
- ${c(f,'color')}${c(f,'focus')}${c(f,'purpose')}${c(f,'notes')}<td><button data-show="${f.id}">Show</button></td></tr>`).join('')+'</tbody>'}
+ <td><select data-id="${esc(f.id)}" data-k="type" aria-label="type">${allTypes().map(t=>`<option value="${esc(t.id)}" ${t.id===f.type?'selected':''}>${esc(tName(t.id))}</option>`).join('')}</select></td>
+ ${c(f,'color')}${c(f,'focus')}${c(f,'purpose')}${c(f,'notes')}<td><button data-show="${esc(f.id)}">Show</button></td></tr>`).join('')+'</tbody>'}
 let hkPending=false;
 $('#hkTable').addEventListener('focusin',e=>{if(e.target.dataset.k)hkPending=true});
 $('#hkTable').addEventListener('input',e=>{const el=e.target,f=plot.fixtures.find(f=>f.id===el.dataset.id);if(!f)return;if(hkPending){commit();hkPending=false}f[el.dataset.k]=el.value;changed({quiet:true,noHook:true})});
@@ -648,7 +680,7 @@ function renderInfo(){const m=plot.meta,s=plot.stage,o=plot.opts,h=plot.house;
  ${sel2('Count units from','o.unitsFrom',o.unitsFrom==='SR'?'SR':'SL',[['SL','Stage left'],['SR','Stage right']])}
  ${chk('Snap to 3" grid when dragging','o.snap',o.snap)}</section>
  <section><h3>Custom lights</h3><p class="note">Add instruments that aren't in the list, like your own LED fixtures, strip lights or followspots.</p>
- <div class="list">${plot.customTypes.map(t=>{const n=plot.fixtures.filter(f=>f.type===t.id).length;return `<div class="item"><svg viewBox="-1 -1.6 2 3.2" style="width:28px;height:28px"><g style="fill:var(--paper);stroke:currentColor;stroke-width:.08">${sym(t.id)}</g></svg><b>${esc(t.name)}</b><small>${esc(KINDS[t.kind]||'')}${t.kind==='ell'?` · ${t.deg}°`:''} · ${n} on plot</small><button data-ct-edit="${t.id}">Edit</button><button class="danger" data-ct-del="${t.id}" ${n?'disabled title="Remove it from the plot first"':''}>Delete</button></div>`}).join('')||'<p class="note">None yet.</p>'}</div>
+ <div class="list">${plot.customTypes.map(t=>{const n=plot.fixtures.filter(f=>f.type===t.id).length;return `<div class="item"><svg viewBox="-1 -1.6 2 3.2" style="width:28px;height:28px"><g style="fill:var(--paper);stroke:currentColor;stroke-width:.08">${sym(t.id)}</g></svg><b>${esc(t.name)}</b><small>${esc(KINDS[t.kind]||'')}${t.kind==='ell'?` · ${N(t.deg)}°`:''} · ${n} on plot</small><button data-ct-edit="${esc(t.id)}">Edit</button><button class="danger" data-ct-del="${esc(t.id)}" ${n?'disabled title="Remove it from the plot first"':''}>Delete</button></div>`}).join('')||'<p class="note">None yet.</p>'}</div>
  <button class="pri" data-ct-new>+ Add a custom light</button></section>
  <section><h3>Rename built-in instruments</h3><p class="note">Match your inventory, e.g. "Source Four 36°".</p><div class="grid2">${TYPES.map(t=>inf(t.name,'t.'+t.id,plot.typeNames[t.id]||'','text',`placeholder="${esc(t.name)}"`)).join('')}</div></section>`}
 function inf(l,k,v,type='text',extra=''){return `<div><label for="n_${k}">${esc(l)}</label><input id="n_${k}" data-n="${k}" type="${type}" value="${esc(v)}" ${extra}></div>`}
@@ -703,7 +735,7 @@ function safe(){return(plot.meta.show||'Untitled plot').replace(/[\/\\:*?"<>|]+/
 function queueSave(){clearTimeout(saveT);saveT=setTimeout(saveLocal,250);clearTimeout(cloudT);cloudT=setTimeout(saveCloud,2500);clearTimeout(folderT);folderT=setTimeout(saveFolder,2500);setStatus()}
 function saveLocal(){
  const j=JSON.stringify(plot),ok=LS.set('lp.plot.'+plot.id,j);
- const ix=idx();ix[plot.id]={name:plot.meta.show||'Untitled plot',updated:plot.updated,n:plot.fixtures.length,owner:me||ix[plot.id]?.owner||null};LS.set('lp.index',JSON.stringify(ix));LS.set('lp.last',plot.id);
+ const ix=idx();ix[plot.id]={name:plot.meta.show||'Untitled plot',updated:plot.updated,n:plot.fixtures.length,owner:ix[plot.id]?.owner||(me&&!unclaimed?.has(plot.id)?me:null)};LS.set('lp.index',JSON.stringify(ix));LS.set('lp.last',plot.id);
  local={ok,at:Date.now()};
  /* version history: one snapshot every 5 minutes of work, keep 30 */
  let h;try{h=JSON.parse(LS.get('lp.hist.'+plot.id)||'[]')}catch{h=[]}
@@ -711,7 +743,7 @@ function saveLocal(){
  setStatus()}
 async function upsertPlot(p){const{error}=await sb.from('plots').upsert({user_id:me,id:p.id,name:p.meta?.show||'Untitled plot',n:p.fixtures?.length||0,updated:p.updated,data:p});if(error)throw error;cloudIdx[p.id]={name:p.meta?.show,updated:p.updated,n:p.fixtures?.length||0}}
 let cloudChain=Promise.resolve();
-function saveCloud(){if(!sb||!me)return cloudChain;const snap=clone(plot);if(cloudIdx[snap.id]?.updated===snap.updated)return cloudChain;cloud.st='saving';setStatus();
+function saveCloud(){if(!sb||!me)return cloudChain;{const ow=idx()[plot.id]?.owner;if(ow?ow!==me:unclaimed?.has(plot.id))return cloudChain}const snap=clone(plot);if(cloudIdx[snap.id]?.updated===snap.updated)return cloudChain;cloud.st='saving';setStatus();
  return cloudChain=cloudChain.then(()=>upsertPlot(snap)).then(()=>{cloud={st:'ok',at:Date.now(),msg:''}},e=>{cloud={st:'err',at:cloud.at,msg:navigator.onLine?(e?.message||String(e)):'You are offline. Work is saved on this computer and will upload when you reconnect.'}}).then(setStatus)}
 async function saveFolder(){
  if(!folder.on||!desk?.fs)return;folder.st='saving';setStatus();
@@ -737,8 +769,8 @@ function setStatus(){const el=$('#status'),busy=cloud.st==='saving'||folder.st==
 
 /* ---------- sign-in and account sync (Supabase) ---------- */
 const CFG=window.LIGHTPLOT_CONFIG||{};
-const sb=(CFG.supabaseUrl&&CFG.supabaseAnonKey&&window.supabase)?window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey):null;
-let meEmail='',freshSeedId=null,lastSync=0,syncing=false;const nagged=new Set();
+const sb=(CFG.supabaseUrl&&CFG.supabaseAnonKey&&window.supabase)?window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey,{auth:{flowType:'pkce'}}):null;
+let unclaimed=null,meEmail='',freshSeedId=null,lastSync=0,syncing=false;const nagged=new Set();
 cloud.st='off';
 const domainOk=e=>!CFG.allowedDomain||String(e||'').toLowerCase().endsWith('@'+CFG.allowedDomain.toLowerCase());
 async function fetchPlot(id){const{data,error}=await sb.from('plots').select('data').eq('id',id).maybeSingle();return error||!data?null:fix(clone(data.data))}
@@ -763,20 +795,27 @@ async function syncCloud(){
     else if(!nagged.has('cur'+c.updated)){nagged.add('cur'+c.updated);toast('A newer copy of this plot is in your account','Load it',loadNewerCopy,15000)}}
    else if(newest&&newest.id!==plot.id&&newest.updated>plot.updated&&!nagged.has(newest.id+newest.updated)){nagged.add(newest.id+newest.updated);toast(`“${newest.name||'Untitled plot'}” was saved more recently on another computer`,'Open it',()=>openFromCloud(newest.id),15000)}}
   /* upload anything on this computer that is newer than the account copy */
-  let up=0;for(const[id,v]of Object.entries(idx())){if(v.owner&&v.owner!==me)continue;if(id===freshSeedId&&!undoS.length&&data.length)continue;const c=cloudIdx[id];
+  let up=0;for(const[id,v]of Object.entries(idx())){if(v.owner?v.owner!==me:unclaimed?.has(id))continue;if(id===freshSeedId&&!undoS.length&&data.length)continue;const c=cloudIdx[id];
    if(!c||v.updated>c.updated){let p=null;try{p=JSON.parse(LS.get('lp.plot.'+id))}catch{}if(p){await upsertPlot(p);up++}}}
   if(up)saveLocal();
   cloud={st:'ok',at:Date.now(),msg:''}}
  catch(e){cloud={st:'err',at:cloud.at,msg:navigator.onLine?(e?.message||String(e)):'You are offline. Work is saved on this computer and will upload when you reconnect.'}}
  syncing=false;setStatus()}
 async function onSession(session){const u=session?.user||null;
- if(!u){me=null;meEmail='';cloud={st:'off',at:0,msg:''};renderAcct();setStatus();return}
+ if(!u){me=null;unclaimed=null;meEmail='';cloud={st:'off',at:0,msg:''};renderAcct();setStatus();return}
  if(!domainOk(u.email)){await sb.auth.signOut();toast(`Please sign in with your @${CFG.allowedDomain} email`);return}
  if(me===u.id)return;
  me=u.id;meEmail=u.email||'';renderAcct();
- if(/access_token|refresh_token|error_description/.test(location.hash))history.replaceState(null,'',location.pathname+location.search);
- await whenReady;await syncCloud()}
+ unclaimed=new Set(Object.entries(idx()).filter(([id,v])=>!v.owner&&!(id===freshSeedId&&!undoS.length)).map(([id])=>id));
+ if(/access_token|refresh_token|error_description|[?&]code=/.test(location.hash+location.search))history.replaceState(null,'',location.pathname);
+ await whenReady;await syncCloud();offerClaim()}
+function offerClaim(){if(!me||!unclaimed?.size)return;const n=unclaimed.size;
+ toast(`${n} plot${n===1?' was':'s were'} made on this computer while signed out. Add ${n===1?'it':'them'} to ${meEmail}?`,'Add to account',claimLocal,20000)}
+function claimLocal(){if(!me||!unclaimed)return;const ix=idx();unclaimed.forEach(id=>{if(ix[id]&&!ix[id].owner)ix[id].owner=me});LS.set('lp.index',JSON.stringify(ix));
+ const n=unclaimed.size;unclaimed=new Set();syncCloud().then(()=>toast(`Added ${n} plot${n===1?'':'s'} to your account`))}
 if(sb)sb.auth.onAuthStateChange((ev,session)=>setTimeout(()=>onSession(session),0));
+/* once supabase-js has read the address bar, remove any sign-in values left in it (also rejected or expired ones) */
+if(sb)sb.auth.getSession().finally(()=>{if(/access_token|refresh_token|error_description|[?&]code=/.test(location.hash+location.search))history.replaceState(null,'',location.pathname)});
 addEventListener('online',()=>{if(me)syncCloud()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me&&Date.now()-lastSync>20000)syncCloud()});
 function renderAcct(){$('#acctTxt').textContent=me?(meEmail.split('@')[0]||'Account'):'Sign in'}
@@ -838,7 +877,7 @@ function saveDlg(){const sv=(on,err,t,p)=>`<div class="sv"><span class="s ${err?
  ${sv(local.ok!==false,local.ok===false,'This device',local.ok===false?'This browser blocked local storage. Rely on your account or the Mac app.':`Saved instantly to this browser. Last: ${tm(local.at)||'just now'}.`)}<span></span></div>
  ${sv(cloud.st==='ok'&&me,cloud.st==='err','Your account',!sb?'Sign-in is not set up on this copy of the site.':!me?'Sign in to save to your account and open your latest plot on any computer.':cloud.st==='err'?esc(cloud.msg):`Signed in as ${esc(meEmail)}. Saved to your account a few seconds after each change. Last: ${tm(cloud.at)||'…'}.`)}${sb&&!me?'<button class="pri" id="sSignIn">Sign in</button>':'<span></span>'}</div>
  <hr><h3>Earlier versions of this plot</h3><p class="note">A snapshot is kept every 5 minutes while you work (last 30).</p>
- <div class="list">${hist.slice().reverse().map((h,i)=>`<div class="item"><b>${new Date(h.at).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit',month:'short',day:'numeric'})}</b><small>${h.n} lights</small><button data-restore="${hist.length-1-i}">Restore</button></div>`).join('')||'<p class="note">None yet.</p>'}</div>`);
+ <div class="list">${hist.slice().reverse().map((h,i)=>`<div class="item"><b>${new Date(h.at).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit',month:'short',day:'numeric'})}</b><small>${esc(h.n)} lights</small><button data-restore="${hist.length-1-i}">Restore</button></div>`).join('')||'<p class="note">None yet.</p>'}</div>`);
  $('#fOn')&&($('#fOn').onclick=enableFolder);$('#sSignIn')&&($('#sSignIn').onclick=acctDlg);
  $('#fShow')&&($('#fShow').onclick=()=>desk.shell.showItemInFolder(`${folder.dir}/${safe()}.lightplot.json`).catch(e=>toast(e.message)));
  $('#fOff')&&($('#fOff').onclick=()=>{folder.on=false;folder.st='off';LS.set('lp.folderOn','0');setStatus();saveDlg()});
@@ -853,7 +892,7 @@ async function plotsDlg(){
  let files=[];if(folder.on&&desk?.fs){try{files=(await desk.fs.readdir(folder.dir)).filter(f=>f.isFile&&f.name.endsWith('.lightplot.json')).map(f=>f.name)}catch{}}
  const list=Object.entries(all).sort((a,b)=>b[1].updated-a[1].updated);
  openDlg('plots',`<h2>Plots</h2><div class="row" style="margin:8px 0"><button class="pri" id="pNew">New blank plot</button><button id="pDup">Duplicate this plot</button><button id="pImp">Open a file…</button></div>
- <div class="list">${list.map(([id,v])=>`<div class="item ${id===plot.id?'cur':''}"><b>${esc(v.name||'Untitled plot')}</b><small>${v.n??''} lights · ${new Date(v.updated).toLocaleDateString()} · ${v.where==='cloud'?'account':v.where==='both'?'device + account':'device'}</small>${id===plot.id?'<small>open now</small>':`<button data-open="${esc(id)}">Open</button><button class="danger" data-del="${esc(id)}">Delete</button>`}</div>`).join('')}</div>
+ <div class="list">${list.map(([id,v])=>`<div class="item ${id===plot.id?'cur':''}"><b>${esc(v.name||'Untitled plot')}</b><small>${esc(v.n??'')} lights · ${new Date(v.updated).toLocaleDateString()} · ${v.where==='cloud'?'account':v.where==='both'?'device + account':'device'}</small>${id===plot.id?'<small>open now</small>':`<button data-open="${esc(id)}">Open</button><button class="danger" data-del="${esc(id)}">Delete</button>`}</div>`).join('')}</div>
  ${files.length?`<h3>In your folder</h3><div class="list">${files.map(n=>`<div class="item"><b>${esc(n.replace('.lightplot.json',''))}</b><button data-file="${esc(n)}">Open</button></div>`).join('')}</div>`:''}
  <p class="note">Need a fresh copy of the school's draft? <button id="pSeed">Add the starter plot</button></p>`);
  $('#pNew').onclick=()=>{newPlot();closeDlg()};
@@ -869,7 +908,7 @@ async function plotsDlg(){
   if(sb&&me&&cloudIdx[id]){const{error}=await sb.from('plots').delete().eq('id',id);if(error)toast('Could not delete the account copy');else delete cloudIdx[id]}plotsDlg()});
  D.querySelectorAll('[data-file]').forEach(b=>b.onclick=async()=>{try{const j=await desk.fs.readFile(`${folder.dir}/${b.dataset.file}`,'utf8');flushAll();openPlot(fix(JSON.parse(j)));closeDlg()}catch(e){toast('Could not open: '+e.message)}})}
 $('#bPlots').onclick=plotsDlg;
-$('#fileIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+$('#fileIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>LIM.fileBytes){toast('That file is too big to be a light plot');return}
  try{const p=JSON.parse(await f.text());if(!Array.isArray(p.fixtures))throw 0;flushAll();if(idx()[p.id]||cloudIdx[p.id]){p.id=uid()}openPlot(fix(p));closeDlg();toast('Opened '+f.name)}catch{toast("That file isn't a light plot")}};
 
 function exportDlg(){openDlg('export',`<h2>Export</h2><p class="note">Your work already saves itself. Use these to share or print.</p>

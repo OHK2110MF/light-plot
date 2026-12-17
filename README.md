@@ -33,7 +33,7 @@ When you first open the site, you'll see a sample plot to explore. To start your
 You never need to press Save.
 
 - **On this computer:** every change saves in your browser straight away, so reloading or closing the tab doesn't lose anything.
-- **In your account:** click **Sign in** and enter your email. You'll get a sign-in link: open it in the same browser. Once you're signed in, your plots also save to your account, and your latest plot opens on any computer you sign in on.
+- **In your account:** click **Sign in** and enter your email. You'll get a sign-in link: open it in the same browser you asked for it from, because it won't work anywhere else. If you made plots on this computer before signing in, the site asks before adding them to your account. Once you're signed in, your plots also save to your account, and your latest plot opens on any computer you sign in on.
 - **Earlier versions:** click the **Saved** label at the top to see snapshots taken every few minutes while you work, and restore one if you need to.
 
 **On a shared computer** (a lab or classroom), click your name at the top when you're finished. Then choose **Sign out and remove plots from this computer**. Your plots stay safe in your account.
