@@ -36,6 +36,17 @@ In **Authentication** › **URL Configuration**:
 - set **Site URL** to your Pages address, for example `https://yourname.github.io/light-plot/`;
 - add a **Redirect URL** of the same address followed by `**`.
 
+## 4. Sign-in check (recommended)
+
+This stops scripts from using your site to send floods of sign-in emails. It uses Cloudflare Turnstile, which is free and usually invisible to people. Do the steps **in this order**, or sign-in will stop working in between:
+
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com), open **Turnstile** › **Add widget**. Give it a name, add your Pages hostname (for example `yourname.github.io`), keep **Managed** mode, and create it. You get a **site key** and a **secret key**.
+2. Put the **site key** in `config.js` as `turnstileSiteKey`, commit it, and wait for the site to update (about a minute). The site key is public; the secret key is not.
+3. Open the site and click **Sign in**. You should see the check under the email box.
+4. In Supabase, open **Authentication** › **Attack Protection**, turn on **CAPTCHA protection**, choose **Turnstile**, paste the **secret key**, and save.
+
+To turn it off again, do it the other way round: switch it off in Supabase first, then empty `turnstileSiteKey`.
+
 ## Options
 
 - **More sign-in emails.** Supabase's built-in email only sends a few sign-in links per hour for the whole project. For a class, either turn on Google sign-in (**Authentication** › **Sign In / Providers** › **Google**, then set `google: true` in `config.js`), or connect your own email service under **Authentication** › **Emails** › **SMTP Settings**.

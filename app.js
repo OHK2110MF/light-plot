@@ -617,6 +617,18 @@ if(sb)sb.auth.getSession().finally(()=>{if(/access_token|refresh_token|error_des
 addEventListener('online',()=>{if(me)syncCloud()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me&&Date.now()-lastSync>20000)syncCloud()});
 function renderAcct(){$('#acctTxt').textContent=me?(meEmail.split('@')[0]||'Account'):'Sign in'}
+/* Cloudflare Turnstile check on the sign-in form. Only used when config.js has a turnstileSiteKey;
+   Supabase checks the token (Authentication › Attack Protection), so a script can't skip it. */
+const captcha={id:null,token:'',failed:false};
+function loadTurnstile(){return window.turnstile?Promise.resolve(window.turnstile):(loadTurnstile.p??=new Promise((ok,no)=>{
+ const s=document.createElement('script');s.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';s.async=true;
+ s.onload=()=>window.turnstile?ok(window.turnstile):no(new Error('Turnstile missing'));s.onerror=()=>{loadTurnstile.p=null;no(new Error('Turnstile did not load'))};document.head.appendChild(s)}))}
+async function showCaptcha(){captcha.token='';captcha.failed=false;const el=$('#aCaptcha');if(!el||!CFG.turnstileSiteKey)return;
+ try{const ts=await loadTurnstile();if(!document.body.contains(el))return;if(captcha.id!=null)try{ts.remove(captcha.id)}catch(e){}
+  captcha.id=ts.render(el,{sitekey:CFG.turnstileSiteKey,theme:'auto',size:'flexible',action:'sign-in',
+   callback:t=>{captcha.token=t},'expired-callback':()=>{captcha.token=''},'error-callback':()=>{captcha.token='';captcha.failed=true}})}
+ catch(e){captcha.failed=true;console.warn('Light plot: sign-in check problem',e)}}
+function resetCaptcha(){captcha.token='';try{if(captcha.id!=null)window.turnstile?.reset(captcha.id)}catch(e){}}
 function acctDlg(){
  if(!sb){openDlg('acct',`<h2>Sign in</h2><p>Sign-in isn't set up on this copy of the site yet. Whoever runs the site needs to add the Supabase settings to <code>config.js</code>. The README explains how.</p><p class="note">Your work still saves on this computer.</p>`);return}
  if(me){openDlg('acct',`<h2>Your account</h2><p>Signed in as <b>${esc(meEmail)}</b>. Your plots save to your account, so the latest one opens on any computer you sign in on.</p>
@@ -627,16 +639,21 @@ function acctDlg(){
  openDlg('acct',`<h2>Sign in</h2><p class="note">Sign in to keep your plots in your account and open the latest one on any computer.</p>
  ${CFG.google?'<button class="pri" id="aGoogle" style="width:100%;justify-content:center">Continue with Google</button><p class="note" style="text-align:center">or</p>':''}
  <form id="aForm"><label for="aEmail">Email</label><input id="aEmail" type="email" autocomplete="email" required placeholder="${CFG.allowedDomain?'you@'+esc(CFG.allowedDomain):'you@example.com'}">
+ ${CFG.turnstileSiteKey?'<div id="aCaptcha" style="margin-top:10px;min-height:65px"></div>':''}
  <div class="row" style="margin-top:10px"><button class="${CFG.google?'':'pri'}" type="submit">Email me a sign-in link</button></div></form><p class="note" id="aMsg" aria-live="polite"></p>`);
+ showCaptcha();
  const back=location.origin+location.pathname;
  if($('#aGoogle'))$('#aGoogle').onclick=()=>{flushAll();sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:back}})};
  $('#aForm').onsubmit=async e=>{e.preventDefault();const em=$('#aEmail').value.trim(),msg=$('#aMsg');
   if(!domainOk(em)){msg.textContent=`Use your @${CFG.allowedDomain} email.`;return}
+  if(CFG.turnstileSiteKey&&!captcha.token){msg.textContent=captcha.failed?"The check above couldn't load. Reload the page and try again.":'Please wait for the check above to finish, then try again.';return}
   flushAll();msg.textContent='Sending…';
-  const{error}=await sb.auth.signInWithOtp({email:em,options:{emailRedirectTo:back}});
+  const opts={emailRedirectTo:back};if(captcha.token)opts.captchaToken=captcha.token;
+  const{error}=await sb.auth.signInWithOtp({email:em,options:opts});
+  resetCaptcha(); /* each check can only be used once */
   if(error)console.warn('Light plot: sign-in link problem',error);
   const ec=String(error?.code||'')+' '+String(error?.message||'');
-  msg.textContent=!error||/signup|otp_disabled|not allowed|not found/i.test(ec)?`Check ${em} for a sign-in link and open it in this browser on this computer. If nothing arrives in a few minutes, check your spam folder. You can close this box.`
+  msg.textContent=/captcha/i.test(ec)?"The check didn't go through. Wait for it to finish again, then resend.":!error||/signup|otp_disabled|not allowed|not found/i.test(ec)?`Check ${em} for a sign-in link and open it in this browser on this computer. If nothing arrives in a few minutes, check your spam folder. You can close this box.`
    :error.status===429||/rate.?limit/i.test(ec)?'Too many sign-in emails have been sent recently. Try again in a few minutes.'
    :/email_address_invalid|validation|invalid.*email/i.test(ec)?'Check the email address and try again.'
    :navigator.onLine?"Couldn't send a link just now. Try again in a minute.":'You are offline. Connect to the internet to get a sign-in link.'}}

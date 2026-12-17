@@ -66,7 +66,7 @@ Click **Export** to:
 
 ## Privacy
 
-Other people using the site can't see your plots. When you sign in, the site's account service ([Supabase](https://supabase.com)) keeps your email address and the plots you save. The person who runs the site can see that database, as with any website. Plots saved in your browser stay on that computer until you remove them.
+Other people using the site can't see your plots. When you sign in, the site's account service ([Supabase](https://supabase.com)) keeps your email address and the plots you save. The person who runs the site can see that database, as with any website. If the site uses a sign-in check, [Cloudflare Turnstile](https://www.cloudflare.com/products/turnstile/) runs it when you ask for a sign-in link, to tell people from scripts. Plots saved in your browser stay on that computer until you remove them.
 
 ---
 
