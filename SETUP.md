@@ -9,11 +9,13 @@ Light plot is a static site. It needs GitHub Pages to host it and a free [Supaba
 | `vendor/supabase-js-2.45.4.js` | Supabase's sign-in and database library. A copy is kept here so the site loads no scripts from other websites. |
 | `config.js` | Your Supabase project URL and public key |
 | `supabase.sql` | Database setup you run once |
+| `supabase-limits.sql` | Storage limits you run once, after `supabase.sql` |
 
 ## 1. Supabase
 
 1. Create a project at <https://supabase.com>.
 2. In **SQL Editor** › **New query**, paste everything from `supabase.sql` and click **Run**. The script doesn't delete anything, and it's safe to run again.
+   Then do the same with `supabase-limits.sql`. It caps each plot at about 1 MB and each account at 100 plots, so one account can't fill the database.
 3. Copy these two values into `config.js`:
    - **Project Settings** › **Data API** › **Project URL**. Use only the part ending in `.supabase.co`.
    - **Project Settings** › **API Keys** › the **publishable** (or **anon**) key.
@@ -24,7 +26,7 @@ Light plot is a static site. It needs GitHub Pages to host it and a free [Supaba
 
 ## 2. GitHub Pages
 
-1. Create a public repository and upload `index.html`, `app.js`, `config.js`, the `vendor` folder, `supabase.sql`, `README.md` and `SETUP.md`.
+1. Create a public repository and upload `index.html`, `app.js`, `config.js`, the `vendor` folder, `supabase.sql`, `supabase-limits.sql`, `README.md` and `SETUP.md`.
 2. Open **Settings** › **Pages**. Set **Deploy from a branch**, branch **main**, folder **/ (root)**, and click **Save**.
 
 ## 3. Tell Supabase the site's address

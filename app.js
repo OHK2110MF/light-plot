@@ -529,10 +529,11 @@ function saveLocal(){
  let h;try{h=JSON.parse(LS.get('lp.hist.'+plot.id)||'[]')}catch{h=[]}
  if(!h.length||Date.now()-h[h.length-1].at>5*60e3){h.push({at:Date.now(),n:plot.fixtures.length,j});if(h.length>30)h.shift();if(!LS.set('lp.hist.'+plot.id,JSON.stringify(h))){h=h.slice(-5);LS.set('lp.hist.'+plot.id,JSON.stringify(h))}}
  setStatus()}
-async function upsertPlot(p){const{error}=await sb.from('plots').upsert({user_id:me,id:p.id,name:p.meta?.show||'Untitled plot',n:p.fixtures?.length||0,updated:p.updated,data:p});if(error)throw error;cloudIdx[p.id]={name:p.meta?.show,updated:p.updated,n:p.fixtures?.length||0}}
+const ACCOUNT_MAX_CHARS=1e6; /* matches plots_data_size in supabase-limits.sql, with room to spare */
+async function upsertPlot(p){if(JSON.stringify(p).length>ACCOUNT_MAX_CHARS)throw{code:'too_big'};const{error}=await sb.from('plots').upsert({user_id:me,id:p.id,name:String(p.meta?.show||'Untitled plot').slice(0,200),n:p.fixtures?.length||0,updated:p.updated,data:p});if(error)throw error;cloudIdx[p.id]={name:p.meta?.show,updated:p.updated,n:p.fixtures?.length||0}}
 let cloudChain=Promise.resolve();
 function saveCloud(){if(!sb||!me)return cloudChain;{const ow=idx()[plot.id]?.owner;if(ow?ow!==me:unclaimed?.has(plot.id))return cloudChain}const snap=clone(plot);if(cloudIdx[snap.id]?.updated===snap.updated)return cloudChain;cloud.st='saving';setStatus();
- return cloudChain=cloudChain.then(()=>upsertPlot(snap)).then(()=>{cloud={st:'ok',at:Date.now(),msg:''}},e=>{cloud={st:'err',at:cloud.at,msg:navigator.onLine?(e?.message||String(e)):'You are offline. Work is saved on this computer and will upload when you reconnect.'}}).then(setStatus)}
+ return cloudChain=cloudChain.then(()=>upsertPlot(snap)).then(()=>{cloud={st:'ok',at:Date.now(),msg:''}},e=>{cloud={st:'err',at:cloud.at,msg:navigator.onLine?cloudErrText(e):'You are offline. Work is saved on this computer and will upload when you reconnect.'}}).then(setStatus)}
 async function saveFolder(){
  if(!folder.on||!desk?.fs)return;folder.st='saving';setStatus();
  try{await desk.fs.mkdir(folder.dir,{recursive:true});const j=JSON.stringify(plot,null,1);
@@ -557,6 +558,15 @@ function setStatus(){const el=$('#status'),busy=cloud.st==='saving'||folder.st==
 
 /* ---------- sign-in and account sync (Supabase) ---------- */
 const CFG=window.LIGHTPLOT_CONFIG||{};
+/* Plain-language messages for account problems. The full error goes to the browser console for whoever runs the site;
+   people using it see what happened and what to do, never database or server wording. */
+function cloudErrText(e){const c=String(e?.code||''),m=String(e?.message||'');console.warn('Light plot: account save problem',e);
+ const ref=/^[A-Za-z0-9_]{1,12}$/.test(c)?` (code ${c})`:'';
+ if(c==='too_big'||/plots_data_size/.test(m))return 'This plot is too big to save to your account (the limit is about 1 MB). It is still saved on this computer.';
+ if(c==='P0001'&&/plot_limit/.test(m))return 'Your account already holds 100 plots, the most it can keep. Delete some under Plots and this one will upload.';
+ if(c==='23514')return "Your account couldn't store this plot. It is still saved on this computer."+ref;
+ if(c==='42501'||c==='PGRST301'||c==='PGRST303'||/jwt|token/i.test(m))return 'Your account did not accept the save. Sign out and sign in again. Your work is safe on this computer.'+ref;
+ return "Couldn't reach your account just now. Your work is safe on this computer, and it will try again."+ref}
 const sb=(CFG.supabaseUrl&&CFG.supabaseAnonKey&&window.supabase)?window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey,{auth:{flowType:'pkce'}}):null;
 let unclaimed=null,meEmail='',freshSeedId=null,lastSync=0,syncing=false;const nagged=new Set();
 cloud.st='off';
@@ -587,7 +597,7 @@ async function syncCloud(){
    if(!c||v.updated>c.updated){let p=null;try{p=JSON.parse(LS.get('lp.plot.'+id))}catch{}if(p){await upsertPlot(p);up++}}}
   if(up)saveLocal();
   cloud={st:'ok',at:Date.now(),msg:''}}
- catch(e){cloud={st:'err',at:cloud.at,msg:navigator.onLine?(e?.message||String(e)):'You are offline. Work is saved on this computer and will upload when you reconnect.'}}
+ catch(e){cloud={st:'err',at:cloud.at,msg:navigator.onLine?cloudErrText(e):'You are offline. Work is saved on this computer and will upload when you reconnect.'}}
  syncing=false;setStatus()}
 async function onSession(session){const u=session?.user||null;
  if(!u){me=null;unclaimed=null;meEmail='';cloud={st:'off',at:0,msg:''};renderAcct();setStatus();return}
@@ -623,7 +633,12 @@ function acctDlg(){
   if(!domainOk(em)){msg.textContent=`Use your @${CFG.allowedDomain} email.`;return}
   flushAll();msg.textContent='Sending…';
   const{error}=await sb.auth.signInWithOtp({email:em,options:{emailRedirectTo:back}});
-  msg.textContent=error?'Could not send the link: '+error.message:`Check ${em} for a sign-in link. Open it in this browser on this computer. You can close this box.`}}
+  if(error)console.warn('Light plot: sign-in link problem',error);
+  const ec=String(error?.code||'')+' '+String(error?.message||'');
+  msg.textContent=!error||/signup|otp_disabled|not allowed|not found/i.test(ec)?`Check ${em} for a sign-in link and open it in this browser on this computer. If nothing arrives in a few minutes, check your spam folder. You can close this box.`
+   :error.status===429||/rate.?limit/i.test(ec)?'Too many sign-in emails have been sent recently. Try again in a few minutes.'
+   :/email_address_invalid|validation|invalid.*email/i.test(ec)?'Check the email address and try again.'
+   :navigator.onLine?"Couldn't send a link just now. Try again in a minute.":'You are offline. Connect to the internet to get a sign-in link.'}}
 async function signOut(clear){flushAll();await cloudChain.catch(()=>{});await sb.auth.signOut();closeDlg();
  if(clear){Object.keys(idx()).forEach(id=>{LS.del('lp.plot.'+id);LS.del('lp.hist.'+id)});LS.del('lp.index');LS.del('lp.last');openPlot(seed());freshSeedId=plot.id;toast('Signed out. Plots were removed from this computer.')}
  else toast('Signed out')}
