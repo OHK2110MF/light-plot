@@ -36,6 +36,8 @@ You never need to press Save.
 - **In your account:** click **Sign in** and enter your email. You'll get a sign-in link: open it in the same browser you asked for it from, because it won't work anywhere else. If you made plots on this computer before signing in, the site asks before adding them to your account. Each account keeps up to 100 plots of up to about 1 MB each, which is far more than a normal plot needs. Once you're signed in, your plots also save to your account, and your latest plot opens on any computer you sign in on.
 - **Earlier versions:** click the **Saved** label at the top to see snapshots taken every few minutes while you work, and restore one if you need to.
 
+**Your school's plots:** if you sign in with a school email the site knows (for example @saes.org), **Plots** also lists the plots your schoolmates have shared. **Open a copy** gives you your own copy to change; the original stays theirs. Your plots are shared with your school too, unless you turn off **Visible to everyone at @…** on the **Show & stage** tab. Schoolmates see your email address next to plots you share.
+
 **Signing out:** click your name at the top, then **Sign out and remove my plots from this computer**. That's the right choice on a shared computer (a lab or classroom), and your plots stay safe in your account. If a plot hasn't uploaded yet, for example because you're offline, it stays on the computer, hidden from others, until you sign in again. On your own computer you can pick **Sign out, but keep my plots here** instead.
 
 **Working offline:** if you lose internet, keep working. Everything saves on the computer and uploads to your account when you reconnect.

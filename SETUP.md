@@ -11,6 +11,7 @@ Light plot is a static site. It needs GitHub Pages to host it and a free [Supaba
 | `config.dev.example.js` | Template for `config.dev.js`, the settings a copy running on your own computer uses |
 | `supabase.sql` | Database setup you run once |
 | `supabase-limits.sql` | Storage limits you run once, after `supabase.sql` |
+| `supabase-school-sharing.sql` | Optional: lets people at the same school see and copy each other's plots |
 
 ## 1. Supabase
 
@@ -48,7 +49,16 @@ This stops scripts from using your site to send floods of sign-in emails. It use
 
 To turn it off again, do it the other way round: switch it off in Supabase first, then empty `turnstileSiteKey`.
 
-## 5. A test database for working on the site (optional)
+## 5. School sharing (optional)
+
+People who sign in with an email at a listed school domain can see and copy the plots their schoolmates have shared (each plot has a **Visible to everyone at @school** switch, on by default). Only the owner can change or delete a plot. Addresses at unlisted domains, such as gmail.com, share nothing.
+
+1. In **SQL Editor** › **New query**, run `supabase-school-sharing.sql`. It lists `saes.org` to begin with; edit that line first if your school's domain is different.
+2. To add another school later, run `insert into public.school_domains values ('otherschool.org');`
+
+Schoolmates see each other's email addresses next to shared plots.
+
+## 6. A test database for working on the site (optional)
 
 A copy of the site running on your own computer (`localhost`, or the file opened directly) never uses the real database. It loads `config.dev.js` instead, and if that file is missing, sign-in is simply off for the local copy. To test sign-in and saving locally:
 

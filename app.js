@@ -57,7 +57,7 @@ function blank(){return{id:uid(),v:1,updated:Date.now(),
  stage:{type:'pros',pw:32,depth:24,apron:6,apronShape:'angled',thrustW:20,wing:8},
  house:{show:true,depth:40,wFront:52,wBack:60,rows:12,firstRow:10,rowSp:3,aisles:'both',aisleW:4,curved:false,curve:2,seats:false,seatW:1.75,rowLabels:true,pit:0,balcony:0,booth:true,boothW:10,boothD:6},
  positions:[],fixtures:[],areas:[],shapes:[],customTypes:[],
- opts:{ch:true,unit:true,color:true,focus:true,purpose:false,autoUnits:true,unitsFrom:'SL',snap:true},
+ opts:{ch:true,unit:true,color:true,focus:true,purpose:false,autoUnits:true,unitsFrom:'SL',snap:true,shared:true},
  typeNames:{}}}
 function seed(){
  const p=blank();
@@ -465,6 +465,7 @@ function renderInfo(){const m=plot.meta,s=plot.stage,o=plot.opts,h=plot.house;
  ${h.booth?`<div class="grid2">${inf('Booth width','h.boothW',h.boothW,'number')}${inf('Booth depth','h.boothD',h.boothD,'number')}</div>`:''}
  <p class="note">For columns, speakers, platforms or anything else, use <b>Shape / set piece</b> on the Plot tab.</p>`:''}
  </section>
+ ${mySchool?`<section><h3>Sharing</h3>${chk('Visible to everyone at @'+mySchool,'o.shared',o.shared!==false)}<p class="note">Schoolmates signed in with an @${esc(mySchool)} address can see and copy this plot. Only you can change it.</p></section>`:''}
  <section><h3>Show on the plot</h3>${chk('Channel numbers','o.ch',o.ch)}${chk('Unit numbers','o.unit',o.unit)}${chk('Color','o.color',o.color)}${chk('Focus area','o.focus',o.focus)}${chk('Purpose','o.purpose',o.purpose)}</section>
  <section><h3>Numbering</h3>${chk('Number units on each pipe automatically','o.autoUnits',o.autoUnits)}
  ${sel2('Count units from','o.unitsFrom',o.unitsFrom==='SR'?'SR':'SL',[['SL','Stage left'],['SR','Stage right']])}
@@ -532,7 +533,7 @@ function saveLocal(){
  if(!h.length||Date.now()-h[h.length-1].at>5*60e3){h.push({at:Date.now(),n:plot.fixtures.length,j});if(h.length>30)h.shift();if(!LS.set('lp.hist.'+plot.id,JSON.stringify(h))){h=h.slice(-5);LS.set('lp.hist.'+plot.id,JSON.stringify(h))}}
  setStatus()}
 const ACCOUNT_MAX_CHARS=1e6; /* matches plots_data_size in supabase-limits.sql, with room to spare */
-async function upsertPlot(p){if(JSON.stringify(p).length>ACCOUNT_MAX_CHARS)throw{code:'too_big'};const{error}=await sb.from('plots').upsert({user_id:me,id:p.id,name:String(p.meta?.show||'Untitled plot').slice(0,200),n:p.fixtures?.length||0,updated:p.updated,data:p});if(error)throw error;cloudIdx[p.id]={name:p.meta?.show,updated:p.updated,n:p.fixtures?.length||0}}
+async function upsertPlot(p){if(JSON.stringify(p).length>ACCOUNT_MAX_CHARS)throw{code:'too_big'};const row={user_id:me,id:p.id,name:String(p.meta?.show||'Untitled plot').slice(0,200),n:p.fixtures?.length||0,updated:p.updated,data:p};if(mySchool)row.shared=p.opts?.shared!==false;const{error}=await sb.from('plots').upsert(row);if(error)throw error;cloudIdx[p.id]={name:p.meta?.show,updated:p.updated,n:p.fixtures?.length||0}}
 let cloudChain=Promise.resolve();
 function saveCloud(){if(!sb||!me)return cloudChain;{const ow=idx()[plot.id]?.owner;if(ow?ow!==me:unclaimed?.has(plot.id))return cloudChain}const snap=clone(plot);if(cloudIdx[snap.id]?.updated===snap.updated)return cloudChain;cloud.st='saving';setStatus();
  return cloudChain=cloudChain.then(()=>upsertPlot(snap)).then(()=>{cloud={st:'ok',at:Date.now(),msg:''}},e=>{cloud={st:'err',at:cloud.at,msg:navigator.onLine?cloudErrText(e):'You are offline. Work is saved on this computer and will upload when you reconnect.'}}).then(setStatus)}
@@ -560,17 +561,17 @@ function cloudErrText(e){const c=String(e?.code||''),m=String(e?.message||'');co
  if(c==='42501'||c==='PGRST301'||c==='PGRST303'||/jwt|token/i.test(m))return 'Your account did not accept the save. Sign out and sign in again. Your work is safe on this computer.'+ref;
  return "Couldn't reach your account just now. Your work is safe on this computer, and it will try again."+ref}
 const sb=(CFG.supabaseUrl&&CFG.supabaseAnonKey&&window.supabase)?window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey,{auth:{flowType:'pkce'}}):null;
-let unclaimed=null,meEmail='',freshSeedId=null,lastSync=0,syncing=false;const nagged=new Set();
+let unclaimed=null,mySchool=null,meEmail='',freshSeedId=null,lastSync=0,syncing=false;const nagged=new Set();
 cloud.st='off';
 const domainOk=e=>!CFG.allowedDomain||String(e||'').toLowerCase().endsWith('@'+CFG.allowedDomain.toLowerCase());
-async function fetchPlot(id){const{data,error}=await sb.from('plots').select('data').eq('id',id).maybeSingle();return error||!data?null:fix(clone(data.data))}
+async function fetchPlot(id){const{data,error}=await sb.from('plots').select('data').eq('user_id',me).eq('id',id).maybeSingle();return error||!data?null:fix(clone(data.data))}
 function forgetLocal(id){LS.del('lp.plot.'+id);LS.del('lp.hist.'+id);const ix=idx();delete ix[id];LS.set('lp.index',JSON.stringify(ix))}
 async function openFromCloud(id){flushAll();const p=await fetchPlot(id);if(p){openPlot(p);toast(`Opened “${p.meta.show||'Untitled plot'}”`)}else toast('Could not load it from your account')}
 async function loadNewerCopy(){const p=await fetchPlot(plot.id);if(!p)return toast('Could not load it from your account');commit();plot=p;saveLocal();afterLoad();toast('Loaded the newer copy. Undo goes back.','Undo',undo)}
 async function syncCloud(){
  if(!sb||!me||syncing)return;syncing=true;lastSync=Date.now();cloud.st='saving';setStatus();
  try{
-  const{data,error}=await sb.from('plots').select('id,name,n,updated');if(error)throw error;
+  const{data,error}=await sb.from('plots').select('id,name,n,updated').eq('user_id',me);if(error)throw error;
   cloudIdx={};data.forEach(r=>cloudIdx[r.id]={name:r.name,updated:+r.updated,n:r.n});
   const newest=data.map(r=>({...r,updated:+r.updated})).sort((a,b)=>b.updated-a.updated)[0];
   const ix=idx(),curOwner=ix[plot.id]?.owner;
@@ -591,14 +592,31 @@ async function syncCloud(){
   cloud={st:'ok',at:Date.now(),msg:''}}
  catch(e){cloud={st:'err',at:cloud.at,msg:navigator.onLine?cloudErrText(e):'You are offline. Work is saved on this computer and will upload when you reconnect.'}}
  syncing=false;setStatus()}
+/* School sharing: when the signed-in email's domain is on the school list (supabase-school-sharing.sql),
+   schoolmates' shared plots appear under Plots and each plot gets a sharing switch. The database decides
+   who can read what; this only shows it. */
+async function loadSchool(){mySchool=null;const dom=String(meEmail.split('@')[1]||'').toLowerCase();if(!sb||!me||!dom)return;
+ try{const{data,error}=await sb.from('school_domains').select('domain').eq('domain',dom);if(!error&&data?.length)mySchool=dom}catch(e){}
+ if(tab==='info')renderInfo()}
+async function loadSchoolPlots(){const el=$('#pSchool');if(!el||!mySchool)return;
+ const{data,error}=await sb.from('plots').select('user_id,id,name,n,updated,owner_email').eq('owner_domain',mySchool).eq('shared',true).neq('user_id',me).order('updated',{ascending:false}).limit(200);
+ if(!document.body.contains(el))return;
+ if(error){console.warn('Light plot: school plots problem',error);el.innerHTML="<p class=\"note\">Couldn't load your school's plots just now.</p>";return}
+ el.innerHTML=data.length?data.map((r,i)=>`<div class="item"><b>${esc(r.name||'Untitled plot')}</b><small>${esc(r.owner_email||'')} · ${esc(r.n??'')} lights · ${new Date(+r.updated).toLocaleDateString()}</small><button data-school="${i}">Open a copy</button></div>`).join('')
+  :'<p class="note">Nobody else at your school has shared a plot yet.</p>';
+ el.querySelectorAll('[data-school]').forEach(b=>b.onclick=async()=>{const r=data[+b.dataset.school];b.textContent='Copying…';b.disabled=true;
+  const{data:row,error:e2}=await sb.from('plots').select('data').eq('user_id',r.user_id).eq('id',r.id).maybeSingle();
+  if(e2||!row){toast('Could not open that plot');b.textContent='Open a copy';b.disabled=false;return}
+  flushAll();const p=fix(clone(row.data));p.id=uid();p.updated=Date.now();p.meta.show=String(p.meta.show||'Untitled plot').slice(0,180)+' (copy)';p.opts.shared=true;
+  openPlot(p);closeDlg();toast(`Copied from ${r.owner_email||'a schoolmate'}. The copy is yours to change.`)})}
 async function onSession(session){const u=session?.user||null;
- if(!u){me=null;unclaimed=null;cloudIdx={};meEmail='';cloud={st:'off',at:0,msg:''};renderAcct();setStatus();return}
+ if(!u){me=null;unclaimed=null;mySchool=null;cloudIdx={};meEmail='';cloud={st:'off',at:0,msg:''};renderAcct();setStatus();return}
  if(!domainOk(u.email)){await sb.auth.signOut();toast(`Please sign in with your @${CFG.allowedDomain} email`);return}
  if(me===u.id)return;
  me=u.id;meEmail=u.email||'';renderAcct();
  unclaimed=new Set(Object.entries(idx()).filter(([id,v])=>!v.owner&&!(id===freshSeedId&&!undoS.length)).map(([id])=>id));
  if(/access_token|refresh_token|error_description|[?&]code=/.test(location.hash+location.search))history.replaceState(null,'',location.pathname);
- await whenReady;await syncCloud();offerClaim()}
+ await whenReady;await loadSchool();await syncCloud();offerClaim()}
 function offerClaim(){if(!me||!unclaimed?.size)return;const n=unclaimed.size;
  toast(`${n} plot${n===1?' was':'s were'} made on this computer while signed out. Add ${n===1?'it':'them'} to ${meEmail}?`,'Add to account',claimLocal,20000)}
 function claimLocal(){if(!me||!unclaimed)return;const ix=idx();unclaimed.forEach(id=>{if(ix[id]&&!ix[id].owner)ix[id].owner=me});LS.set('lp.index',JSON.stringify(ix));
@@ -727,6 +745,7 @@ async function plotsDlg(){
  const list=Object.entries(all).sort((a,b)=>b[1].updated-a[1].updated);
  openDlg('plots',`<h2>Plots</h2><div class="row" style="margin:8px 0"><button class="pri" id="pNew">New blank plot</button><button id="pDup">Duplicate this plot</button><button id="pImp">Open a file…</button></div>
  <div class="list">${list.map(([id,v])=>`<div class="item ${id===plot.id?'cur':''}"><b>${esc(v.name||'Untitled plot')}</b><small>${esc(v.n??'')} lights · ${new Date(v.updated).toLocaleDateString()} · ${v.where==='cloud'?'account':v.where==='both'?'device + account':'device'}</small>${id===plot.id?'<small>open now</small>':`<button data-open="${esc(id)}">Open</button><button class="danger" data-del="${esc(id)}">Delete</button>`}</div>`).join('')}</div>
+ ${me&&mySchool?`<h3>From @${esc(mySchool)}</h3><p class="note">Plots your schoolmates have shared. Opening one makes your own copy.</p><div class="list" id="pSchool"><p class="note">Loading…</p></div>`:''}
  <p class="note">Want the sample plot again? <button id="pSeed">Add the sample plot</button></p>`);
  $('#pNew').onclick=()=>{newPlot();closeDlg()};
  $('#pDup').onclick=()=>{flushAll();const p=clone(plot);p.id=uid();p.meta.show+=' (copy)';p.updated=Date.now();openPlot(p);closeDlg();toast('Made a copy')};
@@ -738,8 +757,8 @@ async function plotsDlg(){
   if(p){openPlot(fix(p));closeDlg()}});
  D.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Delete for good?';return}
   const id=b.dataset.del;LS.del('lp.plot.'+id);LS.del('lp.hist.'+id);const ix=idx();delete ix[id];LS.set('lp.index',JSON.stringify(ix));
-  if(sb&&me&&cloudIdx[id]){const{error}=await sb.from('plots').delete().eq('id',id);if(error)toast('Could not delete the account copy');else delete cloudIdx[id]}plotsDlg()});
- }
+  if(sb&&me&&cloudIdx[id]){const{error}=await sb.from('plots').delete().eq('user_id',me).eq('id',id);if(error)toast('Could not delete the account copy');else delete cloudIdx[id]}plotsDlg()});
+ loadSchoolPlots()}
 $('#bPlots').onclick=plotsDlg;
 $('#fileIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>LIM.fileBytes){toast('That file is too big to be a light plot');return}
  try{const p=JSON.parse(await f.text());if(!Array.isArray(p.fixtures))throw 0;flushAll();if(idx()[p.id]||cloudIdx[p.id]){p.id=uid()}openPlot(fix(p));closeDlg();toast('Opened '+f.name)}catch{toast("That file isn't a light plot")}};
