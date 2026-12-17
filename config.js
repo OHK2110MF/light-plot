@@ -5,5 +5,5 @@ window.LIGHTPLOT_CONFIG = {
   supabaseAnonKey: 'sb_publishable_m9so2R5XL6d0CgF0Ze-SMA_RkxkHIZd',  // Project Settings › API Keys › anon / public key
   google: false,        // set to true after turning on Google in Authentication › Sign In / Providers
   allowedDomain: '',    // e.g. 'yourschool.org' to allow only school email addresses (also edit supabase.sql)
-  turnstileSiteKey: ''  // Cloudflare Turnstile site key for the sign-in check (public). See SETUP.md before filling it in.
+  turnstileSiteKey: '0x4AAAAAAGzhE8LPIoSp-jYp'  // Cloudflare Turnstile site key for the sign-in check (public). See SETUP.md before filling it in.
 };
