@@ -363,7 +363,7 @@ function renderInsp(){
   <p class="note">Channels used: ${new Set(chs).size}${dupes.size?` · <span style="color:var(--warn)">shared: ${[...dupes].slice(0,8).join(', ')}</span>`:''}</p>
   <hr><h3>How to</h3>
   <div class="keys"><span>Select a pipe</span><span>Click its name or a bare stretch of pipe</span><span>Hang a light</span><span>Pick a type at left, click a pipe</span><span>Select</span><span>Click · <kbd>⇧</kbd> click adds · <kbd>⇧</kbd> drag a box</span><span>Move</span><span>Drag · arrows nudge</span><span>Pan</span><span>Drag empty space · two-finger scroll</span><span>Zoom</span><span>Pinch · <kbd>⌘</kbd> scroll · + −</span><span>Free move</span><span>Hold <kbd>⌥</kbd> while dragging</span><span>Undo</span><span><kbd>⌘Z</kbd> · redo <kbd>⇧⌘Z</kbd></span></div>
-  <p class="note">Everything saves itself as you work.</p>`}}
+  <p class="note">Everything saves itself as you work. <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></p>`}}
 let pending=false;
 I.addEventListener('focusin',e=>{if(e.target.matches('[data-k]'))pending=true});
 I.addEventListener('input',e=>{const el=e.target,k=el.dataset.k;if(!k)return;
