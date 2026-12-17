@@ -523,7 +523,7 @@ function safe(){return(plot.meta.show||'Untitled plot').replace(/[\/\\:*?"<>|]+/
 function queueSave(){clearTimeout(saveT);saveT=setTimeout(saveLocal,250);clearTimeout(cloudT);cloudT=setTimeout(saveCloud,2500);clearTimeout(folderT);folderT=setTimeout(saveFolder,2500);setStatus()}
 function saveLocal(){
  const j=JSON.stringify(plot),ok=LS.set('lp.plot.'+plot.id,j);
- const ix=idx();ix[plot.id]={name:plot.meta.show||'Untitled plot',updated:plot.updated,n:plot.fixtures.length,owner:ix[plot.id]?.owner||(me&&!unclaimed?.has(plot.id)?me:null)};LS.set('lp.index',JSON.stringify(ix));LS.set('lp.last',plot.id);
+ const ix=idx();ix[plot.id]={...ix[plot.id],name:plot.meta.show||'Untitled plot',updated:plot.updated,n:plot.fixtures.length,owner:ix[plot.id]?.owner||(me&&!unclaimed?.has(plot.id)?me:null)};LS.set('lp.index',JSON.stringify(ix));LS.set('lp.last',plot.id);
  local={ok,at:Date.now()};
  /* version history: one snapshot every 5 minutes of work, keep 30 */
  let h;try{h=JSON.parse(LS.get('lp.hist.'+plot.id)||'[]')}catch{h=[]}
@@ -600,7 +600,7 @@ async function syncCloud(){
  catch(e){cloud={st:'err',at:cloud.at,msg:navigator.onLine?cloudErrText(e):'You are offline. Work is saved on this computer and will upload when you reconnect.'}}
  syncing=false;setStatus()}
 async function onSession(session){const u=session?.user||null;
- if(!u){me=null;unclaimed=null;meEmail='';cloud={st:'off',at:0,msg:''};renderAcct();setStatus();return}
+ if(!u){me=null;unclaimed=null;cloudIdx={};meEmail='';cloud={st:'off',at:0,msg:''};renderAcct();setStatus();return}
  if(!domainOk(u.email)){await sb.auth.signOut();toast(`Please sign in with your @${CFG.allowedDomain} email`);return}
  if(me===u.id)return;
  me=u.id;meEmail=u.email||'';renderAcct();
@@ -620,8 +620,9 @@ function renderAcct(){$('#acctTxt').textContent=me?(meEmail.split('@')[0]||'Acco
 function acctDlg(){
  if(!sb){openDlg('acct',`<h2>Sign in</h2><p>Sign-in isn't set up on this copy of the site yet. Whoever runs the site needs to add the Supabase settings to <code>config.js</code>. The README explains how.</p><p class="note">Your work still saves on this computer.</p>`);return}
  if(me){openDlg('acct',`<h2>Your account</h2><p>Signed in as <b>${esc(meEmail)}</b>. Your plots save to your account, so the latest one opens on any computer you sign in on.</p>
-  <div class="row"><button id="aOut">Sign out</button><button class="danger" id="aOutClear">Sign out and remove plots from this computer</button></div>
-  <p class="note">On a shared computer, use the second button. Your plots stay safe in your account.</p>`);
+  <div class="row"><button class="pri" id="aOutClear">Sign out and remove my plots from this computer</button></div>
+  <div class="row"><button id="aOut">Sign out, but keep my plots here</button></div>
+  <p class="note">Removing is safest, and the right choice on a shared computer. Your plots stay in your account either way. Anything not uploaded yet stays on this computer, hidden, until you sign in again.</p>`);
   $('#aOut').onclick=()=>signOut(false);$('#aOutClear').onclick=()=>signOut(true);return}
  openDlg('acct',`<h2>Sign in</h2><p class="note">Sign in to keep your plots in your account and open the latest one on any computer.</p>
  ${CFG.google?'<button class="pri" id="aGoogle" style="width:100%;justify-content:center">Continue with Google</button><p class="note" style="text-align:center">or</p>':''}
@@ -639,9 +640,38 @@ function acctDlg(){
    :error.status===429||/rate.?limit/i.test(ec)?'Too many sign-in emails have been sent recently. Try again in a few minutes.'
    :/email_address_invalid|validation|invalid.*email/i.test(ec)?'Check the email address and try again.'
    :navigator.onLine?"Couldn't send a link just now. Try again in a minute.":'You are offline. Connect to the internet to get a sign-in link.'}}
-async function signOut(clear){flushAll();await cloudChain.catch(()=>{});await sb.auth.signOut();closeDlg();
- if(clear){Object.keys(idx()).forEach(id=>{LS.del('lp.plot.'+id);LS.del('lp.hist.'+id)});LS.del('lp.index');LS.del('lp.last');openPlot(seed());freshSeedId=plot.id;toast('Signed out. Plots were removed from this computer.')}
- else toast('Signed out')}
+/* Sign out. The session is always removed from this browser, even when the sign-in server can't be reached.
+   clear=true (the default button) removes this person's plots from this computer, but only those already safe in
+   their account; anything not uploaded yet stays, hidden from others, until they sign in again or pick "Remove anyway". */
+async function endSession(){let ok=true;
+ try{const{error}=await sb.auth.signOut({scope:'local'});if(error){ok=false;console.warn('Light plot: sign-out could not reach the server',error)}}
+ catch(e){ok=false;console.warn('Light plot: sign-out could not reach the server',e)}
+ if(!ok){try{await sb.auth._removeSession?.();await sb.auth._notifyAllSubscribers?.('SIGNED_OUT',null)}catch(e){}} /* supabase-js 2.45.4 keeps the session when the server call fails */
+ const key=sb.auth.storageKey||('sb-'+new URL(CFG.supabaseUrl).hostname.split('.')[0]+'-auth-token');
+ Object.keys(localStorage).filter(k=>k===key||k.startsWith(key+'-')).forEach(k=>LS.del(k));
+ let still=false;try{still=!!(await sb.auth.getSession()).data?.session}catch(e){}
+ return{ok,still}}
+async function signOut(clear){const uid=me;if(!uid)return;
+ D.querySelectorAll('#aOut,#aOutClear').forEach(b=>{b.disabled=true});
+ flushAll();await cloudChain.catch(()=>{});
+ if(clear&&navigator.onLine)await syncCloud().catch(()=>{});
+ const mine=Object.entries(idx()).filter(([id,v])=>v.owner===uid).map(([id,v])=>({id,v}));
+ const safe=mine.filter(({id,v})=>cloudIdx[id]&&cloudIdx[id].updated>=v.updated).map(x=>x.id);
+ const unsafe=mine.map(x=>x.id).filter(id=>!safe.includes(id));
+ const openWasMine=idx()[plot.id]?.owner===uid;
+ const{ok,still}=await endSession();
+ await onSession(null);closeDlg();
+ if(clear){safe.forEach(forgetLocal);if(openWasMine){openPlot(seed());freshSeedId=plot.id}}
+ else{const ix=idx();mine.forEach(({id})=>{if(ix[id])ix[id].kept=true});LS.set('lp.index',JSON.stringify(ix))}
+ const note=ok?'':" The sign-in server couldn't be reached, but this computer is signed out.";
+ let text,btn=null,fn=null;
+ if(!clear)text='Signed out. Your plots are still on this computer.'+note;
+ else if(unsafe.length){const n=unsafe.length;
+  text=`Signed out. ${n} of your plots ${n===1?"isn't":"aren't"} in your account yet, so ${n===1?'it is':'they are'} still on this computer, hidden until you sign in again.`+note;
+  btn='Remove anyway';fn=()=>{unsafe.forEach(forgetLocal);toast(`Removed. ${n===1?'That plot is':'Those plots are'} gone for good.`)}}
+ else text='Signed out. Your plots were removed from this computer and are safe in your account.'+note;
+ if(still){sessionStorage.setItem('lp.signedOutNote',text);location.reload();return} /* last resort: a fresh page has no session in memory */
+ toast(text,btn,fn,btn?20000:5000)}
 $('#bAcct').onclick=acctDlg;
 let hintFolder=false;
 async function enableFolder(){if(!desk?.fs)return;
@@ -690,8 +720,8 @@ $('#status').onclick=saveDlg;
 
 async function plotsDlg(){
  const ix=idx(),all={};
- Object.entries(ix).filter(([id,v])=>!me||!v.owner||v.owner===me).forEach(([id,v])=>all[id]={...v,where:'device'});
- Object.entries(cloudIdx).forEach(([id,v])=>all[id]={...(all[id]||{}),...(!all[id]||v.updated>all[id].updated?v:{}),where:all[id]?'both':'cloud'});
+ Object.entries(ix).filter(([id,v])=>me?(!v.owner||v.owner===me):(!v.owner||v.kept)).forEach(([id,v])=>all[id]={...v,where:'device'});
+ if(me)Object.entries(cloudIdx).forEach(([id,v])=>all[id]={...(all[id]||{}),...(!all[id]||v.updated>all[id].updated?v:{}),where:all[id]?'both':'cloud'});
  let files=[];if(folder.on&&desk?.fs){try{files=(await desk.fs.readdir(folder.dir)).filter(f=>f.isFile&&f.name.endsWith('.lightplot.json')).map(f=>f.name)}catch{}}
  const list=Object.entries(all).sort((a,b)=>b[1].updated-a[1].updated);
  openDlg('plots',`<h2>Plots</h2><div class="row" style="margin:8px 0"><button class="pri" id="pNew">New blank plot</button><button id="pDup">Duplicate this plot</button><button id="pImp">Open a file…</button></div>
@@ -743,7 +773,8 @@ function start(d){
  let p=null;
  if(d?.plot)p=d.plot;
  if(!p){const last=LS.get('lp.last');if(last){try{p=JSON.parse(LS.get('lp.plot.'+last))}catch{}}}
- if(!p){const ix=Object.entries(idx()).sort((a,b)=>b[1].updated-a[1].updated)[0];if(ix)try{p=JSON.parse(LS.get('lp.plot.'+ix[0]))}catch{}}
+ if(!p){const ix=Object.entries(idx()).filter(([id,v])=>!v.owner||v.kept).sort((a,b)=>b[1].updated-a[1].updated)[0];if(ix)try{p=JSON.parse(LS.get('lp.plot.'+ix[0]))}catch{}}
+ {const n=sessionStorage.getItem('lp.signedOutNote');if(n){sessionStorage.removeItem('lp.signedOutNote');setTimeout(()=>toast(n),300)}}
  const fresh=!p;plot=fix(p||seed());if(fresh)freshSeedId=plot.id;
  if(d?.view)view=d.view;
  afterLoad();if(d?.view)requestAnimationFrame(renderPlot);
